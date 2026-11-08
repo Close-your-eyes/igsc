@@ -4,27 +4,50 @@
 \alias{generate_random_dna}
 \title{Generate random DNA sequences}
 \usage{
-generate_random_dna(n, length)
+generate_random_dna(
+  n,
+  length,
+  stop_free = c("none", "first", "second", "third", "any"),
+  max_attempts = max(10000, 100 * n)
+)
 }
 \arguments{
 \item{n}{Positive integer giving the number of sequences to generate.}
 
-\item{length}{Non-negative integer giving the number of bases in each
-sequence.}
+\item{length}{Non-negative integer giving the number of bases per sequence.}
+
+\item{stop_free}{Reading frames that must contain no stop codons:
+\code{"none"} (default), \code{"first"}, \code{"second"}, \code{"third"}, or \code{"any"}.
+\code{"any"} requires all three forward reading frames to be stop-free.}
+
+\item{max_attempts}{Maximum total number of candidate sequences to sample.
+Must be at least \code{n}. Raises an error if this limit is reached before
+generating \code{n} acceptable sequences.}
 }
 \value{
-A character vector of \code{n} random DNA sequences, each containing
-\code{length} bases.
+A character vector of \code{n} DNA sequences, each containing \code{length}
+bases and satisfying the requested stop-codon restriction.
 }
 \description{
-Generate one or more DNA strings by independently sampling the canonical
-bases \code{A}, \code{T}, \code{C}, and \code{G} with equal probability and replacement.
+Independently sample A, T, C, and G with equal probability and replacement.
+Optionally reject sequences containing stop codons in selected reading frames.
 }
 \details{
-This function uses R's global random-number generator. Call \code{\link[base:set.seed]{base::set.seed()}}
-before generation when reproducible sequences are required.
+Stop codons are TAA, TAG, and TGA under the standard genetic code.
+Reading frames start at positions 1, 2, and 3, respectively. Incomplete
+final codons are ignored. Reverse-complement frames are not checked.
+
+Rejected sequences are replaced by newly sampled sequences. Duplicates are
+allowed. Long sequences with restrictions may require many attempts.
+
+Uses R's global random-number generator. Call \code{\link[base:set.seed]{base::set.seed()}} beforehand
+for reproducible results.
 }
 \examples{
 set.seed(42)
 generate_random_dna(n = 3, length = 12)
+generate_random_dna(n = 3, length = 12, stop_free = "first")
+generate_random_dna(n = 3, length = 12, stop_free = "second")
+generate_random_dna(n = 3, length = 12, stop_free = "third")
+generate_random_dna(n = 3, length = 12, stop_free = "any")
 }
