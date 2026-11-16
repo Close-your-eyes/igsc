@@ -2,19 +2,24 @@
 % Please edit documentation in R/get_xmers.R
 \name{get_xmers}
 \alias{get_xmers}
-\title{Generate overlapping subsequences of fixed length}
+\title{Extract overlapping windows from a character string}
 \usage{
-get_xmers(aa_sequence, x = 15L, overlap = 11L, include_incomplete = FALSE)
+get_xmers(
+  sequence,
+  x = 15L,
+  overlap = 11L,
+  include_incomplete = FALSE,
+  count = F
+)
 }
 \arguments{
-\item{aa_sequence}{A single character string containing an amino acid
-sequence. Whitespace is removed before processing.}
+\item{sequence}{A single non-missing character string.}
 
 \item{x}{A positive integer specifying the maximum length of each
-subsequence. Defaults to \code{15}.}
+window in characters. Defaults to \code{15}.}
 
-\item{overlap}{A non-negative integer specifying the number of residues
-shared by consecutive complete subsequences. It must be smaller than
+\item{overlap}{A non-negative integer specifying the number of characters
+shared by consecutive full-length windows. It must be smaller than
 \code{x}. Defaults to \code{11}.}
 
 \item{include_incomplete}{Logical. If \code{TRUE}, include trailing subsequences
@@ -22,27 +27,24 @@ shorter than \code{x}. If \code{FALSE}, only complete x-mers are returned.
 Defaults to \code{FALSE}.}
 }
 \value{
-A character vector containing the overlapping subsequences.
-If \code{include_incomplete = FALSE} and the sequence is shorter than \code{x},
-\code{character(0)} is returned.
+A character vector containing the substrings in order of their
+starting positions. The result is empty if the processed string is
+empty or if it is shorter than \code{x} and incomplete windows are excluded.
 }
 \description{
-Splits an amino acid sequence into fixed-length subsequences (x-mers)
-with a specified overlap between consecutive subsequences.
+Extracts fixed-length substrings (x-mers) with a specified overlap from
+amino acid, DNA, or RNA sequences, or from any other character string.
 }
 \details{
-Consecutive starting positions are separated by \code{x - overlap} residues.
-When \code{include_incomplete = TRUE}, subsequences are generated from every
-regular starting position through the end of the sequence. Consequently,
-multiple trailing subsequences shorter than \code{x} may be returned.
+The function removes spaces, tabs, and line breaks, preserves case,
+and accepts any alphabet. With \code{include_incomplete = TRUE}, it keeps
+taking windows at the same spacing until their starts pass the end of
+the string. This can yield more than one short trailing window.
 }
 \examples{
-aa_seq <- "MKTIIALSYIFCLVFADYKDDDDKGGGGS"
-
-# Complete 15-mers with an 11-residue overlap
-get_xmers(aa_seq)
-
-# Also return trailing subsequences shorter than 15 residues
-get_xmers(aa_seq, include_incomplete = TRUE)
+get_xmers("MKTIIALSYIFCLVFADYKDDDDKGGGGS")
+get_xmers("ACGTACGT", x = 4L, overlap = 2L)
+get_xmers("ACGUACGU", x = 4L, overlap = 2L, include_incomplete = TRUE)
+get_xmers(sequence = "a-b.c!", x = 3L, overlap = 1L)
 
 }

@@ -135,12 +135,15 @@ read_fasta <- function(file,
     },
     error = function(err) {
       print(err)
-      out <- brathering::ungunzip(
-        file,
-        out_dir = tempdir(),
-        out_file = tools::file_path_sans_ext(basename(file))
-      )
-      message("unpacking file to: ", out)
+      out_dir <- tempdir()
+      out_file <- tools::file_path_sans_ext(basename(file))
+      out <- file.path(out_dir, out_file)
+
+      if (!file.exists(out)) {
+        out <- brathering::gunzip(file, out_dir = out_dir, out_file = out_file)
+        message("unpacked file to: ", out)
+      }
+
       lines <- vroom::vroom_lines(file = out,
                                   skip = start_line - 1,
                                   n_max = end_line - start_line + 1,

@@ -528,7 +528,7 @@ get_bounds <- function(x, file_path) {
   # but, so what
 
   if (grepl("\\.gz$", file_path)) {
-    file_path <- brathering::ungunzip(
+    file_path <- brathering::gunzip(
       file_path,
       out_dir = tempdir(),
       out_file = tools::file_path_sans_ext(basename(file_path))

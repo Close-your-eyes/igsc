@@ -1,49 +1,47 @@
-#' Generate overlapping subsequences of fixed length
+#' Extract overlapping windows from a character string
 #'
-#' Splits an amino acid sequence into fixed-length subsequences (x-mers)
-#' with a specified overlap between consecutive subsequences.
+#' Extracts fixed-length substrings (x-mers) with a specified overlap from
+#' amino acid, DNA, or RNA sequences, or from any other character string.
 #'
-#' @param aa_sequence A single character string containing an amino acid
-#'   sequence. Whitespace is removed before processing.
+#' @param sequence A single non-missing character string.
 #' @param x A positive integer specifying the maximum length of each
-#'   subsequence. Defaults to `15`.
-#' @param overlap A non-negative integer specifying the number of residues
-#'   shared by consecutive complete subsequences. It must be smaller than
+#'   window in characters. Defaults to `15`.
+#' @param overlap A non-negative integer specifying the number of characters
+#'   shared by consecutive full-length windows. It must be smaller than
 #'   `x`. Defaults to `11`.
 #' @param include_incomplete Logical. If `TRUE`, include trailing subsequences
 #'   shorter than `x`. If `FALSE`, only complete x-mers are returned.
 #'   Defaults to `FALSE`.
 #'
-#' @return A character vector containing the overlapping subsequences.
-#'   If `include_incomplete = FALSE` and the sequence is shorter than `x`,
-#'   `character(0)` is returned.
+#' @return A character vector containing the substrings in order of their
+#'   starting positions. The result is empty if the processed string is
+#'   empty or if it is shorter than `x` and incomplete windows are excluded.
 #'
 #' @details
-#' Consecutive starting positions are separated by `x - overlap` residues.
-#' When `include_incomplete = TRUE`, subsequences are generated from every
-#' regular starting position through the end of the sequence. Consequently,
-#' multiple trailing subsequences shorter than `x` may be returned.
+#' The function removes spaces, tabs, and line breaks, preserves case,
+#' and accepts any alphabet. With `include_incomplete = TRUE`, it keeps
+#' taking windows at the same spacing until their starts pass the end of
+#' the string. This can yield more than one short trailing window.
 #'
 #' @examples
-#' aa_seq <- "MKTIIALSYIFCLVFADYKDDDDKGGGGS"
-#'
-#' # Complete 15-mers with an 11-residue overlap
-#' get_xmers(aa_seq)
-#'
-#' # Also return trailing subsequences shorter than 15 residues
-#' get_xmers(aa_seq, include_incomplete = TRUE)
+#' get_xmers("MKTIIALSYIFCLVFADYKDDDDKGGGGS")
+#' get_xmers("ACGTACGT", x = 4L, overlap = 2L)
+#' get_xmers("ACGUACGU", x = 4L, overlap = 2L, include_incomplete = TRUE)
+#' get_xmers(sequence = "a-b.c!", x = 3L, overlap = 1L)
 #'
 #' @export
 get_xmers <- function(
-    aa_sequence,
+    sequence,
     x = 15L,
     overlap = 11L,
-    include_incomplete = FALSE
-) {
-  if (!is.character(aa_sequence) ||
-      length(aa_sequence) != 1L ||
-      is.na(aa_sequence)) {
-    stop("`aa_sequence` must be a single non-missing character string.")
+    include_incomplete = FALSE,
+    count = F) {
+
+  if (missing(sequence) ||
+      !is.character(sequence) ||
+      length(sequence) != 1L ||
+      is.na(sequence)) {
+    stop("`sequence` must be a single non-missing character string.")
   }
 
   if (length(x) != 1L || is.na(x) || x <= 0L || x != as.integer(x)) {
@@ -70,8 +68,8 @@ get_xmers <- function(
     stop("`overlap` must be smaller than `x`.")
   }
 
-  aa_sequence <- gsub("\\s+", "", aa_sequence)
-  sequence_length <- nchar(aa_sequence)
+  sequence <- gsub("\\s+", "", sequence)
+  sequence_length <- nchar(sequence)
 
   if (sequence_length == 0L) {
     return(character(0))
@@ -90,9 +88,17 @@ get_xmers <- function(
 
   starts <- seq.int(1L, final_start, by = step)
 
-  substring(
-    aa_sequence,
+  xmers <- substring(
+    sequence,
     first = starts,
-    last = pmin(starts + x - 1L, sequence_length)
+    last = pmin(starts + (x - 1), sequence_length)
   )
+
+  if (count) {
+    xmers_count <- c(sort(table(xmers)))
+    return(xmers_count)
+  } else {
+    return(xmers)
+  }
+
 }
