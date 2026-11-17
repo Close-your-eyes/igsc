@@ -104,7 +104,7 @@ read_fasta <- function(file,
     if (length(seqname) > 1) {
       stop("seqname can only be length 1.")
     }
-    seqnames <- igsc::get_fasta_names(file)
+    seqnames <- get_fasta_names(file)
     if (seqname %in% as.character(unlist(seqnames[,-1]))) {
       if (seqname %in% seqnames$fastaname) {
         ind <- which(seqnames$fastaname == seqname)
@@ -134,7 +134,7 @@ read_fasta <- function(file,
                          progress = progress)
     },
     error = function(err) {
-      print(err)
+      #print(err)
       out_dir <- tempdir()
       out_file <- tools::file_path_sans_ext(basename(file))
       out <- file.path(out_dir, out_file)

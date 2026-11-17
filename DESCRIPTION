@@ -68,7 +68,8 @@ Suggests:
     brathering,
     colrr,
     pwalign,
-    testthat
+    testthat,
+    S4Vectors
 VignetteBuilder: knitr
 Depends: 
     R (>= 4.1)

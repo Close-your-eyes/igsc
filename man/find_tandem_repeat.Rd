@@ -2,10 +2,93 @@
 % Please edit documentation in R/find_tandem_repeats.R
 \name{find_tandem_repeat}
 \alias{find_tandem_repeat}
-\title{Title}
+\title{Find tandem repeats with the most copies at each motif length}
 \usage{
-find_tandem_repeat(x, k = c(3, 4, 5, 7, 11), min_repeats = 3)
+find_tandem_repeat(
+  x,
+  k = c(3, 4, 5, 7, 11),
+  min_repeats = 3,
+  mc.cores = min(length(k), max(1L, parallel::detectCores() - 1L, na.rm = TRUE)),
+  max_per_motif_length = TRUE
+)
+}
+\arguments{
+\item{x}{A single character string containing the sequence to scan.}
+
+\item{k}{A vector of positive integer motif lengths to scan. Defaults to
+3, 4, 5, 7, and 11. Duplicate lengths and lengths greater than the
+processed sequence length are ignored. Lengths that are
+multiples of smaller candidate lengths are removed with a message.}
+
+\item{min_repeats}{The minimum number of consecutive motif copies
+required for a run to qualify. Defaults to 3.}
+
+\item{mc.cores}{The number of parallel workers.}
+
+\item{max_per_motif_length}{If \code{TRUE}, the default, select the
+highest copy count across the sequence for each motif length. If
+\code{FALSE}, group qualifying runs by overlap within each motif
+length and select the highest copy count separately in each group.}
+}
+\value{
+\code{NULL} if no runs qualify. Otherwise, a data frame
+sorted by decreasing motif length and then by left-to-right rank
+within each overlap group, with the following columns.
+\describe{
+\item{seq_tandem_repeat}{The uppercase motif sequence.}
+\item{repeats}{The number of consecutive motif copies.}
+\item{seq_tandem_len}{The motif length in characters.}
+\item{start, end}{One-based, inclusive character positions in the
+input after whitespace removal.}
+\item{seq_nth_occurrence}{The left-to-right occurrence number
+among retained rows for the same motif.}
+\item{range_group_per_seq_tandem_len}{The overlap group, numbered
+separately for each motif length. Runs linked by overlapping
+intervals share a group.}
+\item{range_group_unique}{A unique integer ID for each combination
+of motif length and overlap group, assigned in order of first
+appearance in the result.}
+\item{order_from_left_within_seq_tandem_len_and_group}{The left-to-right
+rank within the motif length and overlap group.}
+\item{is_longest_leftmost_tandem_in_group}{An asterisk for the
+leftmost retained row in each overlap group and an empty string
+for the other rows.}
+}
 }
 \description{
-Title
+A tandem repeat is a run of adjacent, identical copies of a motif.
+The function removes whitespace, converts the input to uppercase, and
+scans each starting offset for every retained motif length. A run must
+contain at least two copies and meet \code{min_repeats}. Motifs made
+entirely of \code{N} are excluded. All qualifying runs tied for the
+highest copy count in the selected scope are retained.
+}
+\details{
+Punctuation is treated as literal sequence content.
+}
+\examples{
+\dontrun{
+find_tandem_repeat("CAGCAGCAGTT", k = 3)
+find_tandem_repeat("CAGCAGCAGTT", k = 3, min_repeats = 4)
+find_tandem_repeat("AAAAAAAAAATCCCCCC", k = 3, min_repeats = 2,
+                   max_per_motif_length = FALSE)
+
+# reasonable post-processing
+tandems <- purrr::map_dfr(locus_seqs, find_tandem_repeat, .id = "fastaname")
+# for every range_group filter the longest leftmost (first) repeat
+# add sequences
+tandems2 <- tandems |>
+  dplyr::filter(is_longest_leftmost_tandem_in_group == "*") |>
+  dplyr::filter(seq_tandem_len == max(seq_tandem_len), .by = fastaname) |>
+  dplyr::mutate(sequence = unname(locus_seqs)) |>
+  tidyr::separate(fastaname, into = c("locus", "locusdetail", "flanks"), sep = "_") |>
+  dplyr::left_join(df, by = "locus") |>
+  dplyr::mutate(
+    start_genomic_adjusted = start_genomic + (start - 101L),
+    end_genomic_adjusted = start_genomic_adjusted + repeats * seq_tandem_len - 1L,
+    len_genomic_adjusted = end_genomic_adjusted-start_genomic_adjusted + 1,
+    repeat_sequence = substr(sequence, start, end)
+  )
+tandems2$repeat_sequence
+}
 }

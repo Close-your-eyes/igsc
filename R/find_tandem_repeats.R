@@ -1,62 +1,104 @@
 #' Find tandem repeats with the most copies at each motif length
 #'
 #' A tandem repeat is a run of adjacent, identical copies of a motif.
-#' The function converts the input to uppercase and scans each starting
-#' offset for every retained motif length. A run must contain at least
-#' two copies and meet \code{min_repeats}. For each motif length, all
-#' runs tied for the highest copy count are retained.
+#' The function removes whitespace, converts the input to uppercase, and
+#' scans each starting offset for every retained motif length. A run must
+#' contain at least two copies and meet \code{min_repeats}. Motifs made
+#' entirely of \code{N} are excluded. All qualifying runs tied for the
+#' highest copy count in the selected scope are retained.
 #'
 #' @param x A single character string containing the sequence to scan.
 #' @param k A vector of positive integer motif lengths to scan. Defaults to
-#'   3, 4, 5, 7, and 11. Lengths greater than the sequence length are
-#'   ignored. Lengths that are multiples of smaller candidate lengths
-#'   are removed with a message.
+#'   3, 4, 5, 7, and 11. Duplicate lengths and lengths greater than the
+#'   processed sequence length are ignored. Lengths that are
+#'   multiples of smaller candidate lengths are removed with a message.
 #' @param min_repeats The minimum number of consecutive motif copies
 #'   required for a run to qualify. Defaults to 3.
+#' @param mc.cores The number of parallel workers.
+#' @param max_per_motif_length If \code{TRUE}, the default, select the
+#'   highest copy count across the sequence for each motif length. If
+#'   \code{FALSE}, group qualifying runs by overlap within each motif
+#'   length and select the highest copy count separately in each group.
 #'
 #' @returns \code{NULL} if no runs qualify. Otherwise, a data frame
 #'   sorted by decreasing motif length and then by left-to-right rank
 #'   within each overlap group, with the following columns.
 #'   \describe{
-#'     \item{start_index, end_index}{One-based indices of the first and
-#'       last motif copies within the frame where the run was found.}
-#'     \item{seq}{The uppercase motif sequence.}
+#'     \item{seq_tandem_repeat}{The uppercase motif sequence.}
 #'     \item{repeats}{The number of consecutive motif copies.}
 #'     \item{seq_tandem_len}{The motif length in characters.}
-#'     \item{start, end}{One-based, inclusive character positions in
-#'       \code{x}.}
+#'     \item{start, end}{One-based, inclusive character positions in the
+#'       input after whitespace removal.}
 #'     \item{seq_nth_occurrence}{The left-to-right occurrence number
 #'       among retained rows for the same motif.}
-#'     \item{range_group}{The overlap group, assigned separately for
-#'       each motif length. Runs linked by overlapping intervals share
-#'       a group.}
-#'     \item{order_from_left_within_seq_len_and_group}{The left-to-right
+#'     \item{range_group_per_seq_tandem_len}{The overlap group, numbered
+#'       separately for each motif length. Runs linked by overlapping
+#'       intervals share a group.}
+#'     \item{range_group_unique}{A unique integer ID for each combination
+#'       of motif length and overlap group, assigned in order of first
+#'       appearance in the result.}
+#'     \item{order_from_left_within_seq_tandem_len_and_group}{The left-to-right
 #'       rank within the motif length and overlap group.}
 #'     \item{is_longest_leftmost_tandem_in_group}{An asterisk for the
-#'       leftmost row in each overlap group at the largest motif length
-#'       reported overall, and an empty string for all other rows.}
+#'       leftmost retained row in each overlap group and an empty string
+#'       for the other rows.}
 #'   }
 #'
 #' @details
-#' The function locates the retained repeat sequences using regular
-#' expressions and pairs the resulting coordinates with runs by row
-#' order. A difference in row order can misassign coordinates, and
-#' incompatible row counts can cause an error.
+#' Punctuation is treated as literal sequence content.
 #'
 #' @export
 #' @examples
+#' \dontrun{
 #' find_tandem_repeat("CAGCAGCAGTT", k = 3)
 #' find_tandem_repeat("CAGCAGCAGTT", k = 3, min_repeats = 4)
+#' find_tandem_repeat("AAAAAAAAAATCCCCCC", k = 3, min_repeats = 2,
+#'                    max_per_motif_length = FALSE)
+#'
+#' # reasonable post-processing
+#' tandems <- purrr::map_dfr(locus_seqs, find_tandem_repeat, .id = "fastaname")
+#' # for every range_group filter the longest leftmost (first) repeat
+#' # add sequences
+#' tandems2 <- tandems |>
+#'   dplyr::filter(is_longest_leftmost_tandem_in_group == "*") |>
+#'   dplyr::filter(seq_tandem_len == max(seq_tandem_len), .by = fastaname) |>
+#'   dplyr::mutate(sequence = unname(locus_seqs)) |>
+#'   tidyr::separate(fastaname, into = c("locus", "locusdetail", "flanks"), sep = "_") |>
+#'   dplyr::left_join(df, by = "locus") |>
+#'   dplyr::mutate(
+#'     start_genomic_adjusted = start_genomic + (start - 101L),
+#'     end_genomic_adjusted = start_genomic_adjusted + repeats * seq_tandem_len - 1L,
+#'     len_genomic_adjusted = end_genomic_adjusted-start_genomic_adjusted + 1,
+#'     repeat_sequence = substr(sequence, start, end)
+#'   )
+#' tandems2$repeat_sequence
+#'}
 find_tandem_repeat <- function(x,
-                               k = c(3,4,5,7,11),
-                               min_repeats = 3) {
+                               k = c(3, 4, 5, 7, 11),
+                               min_repeats = 3,
+                               mc.cores = min(length(k), max(1L, parallel::detectCores() - 1L,
+                                                             na.rm = TRUE)),
+                               max_per_motif_length = TRUE) {
 
   if (length(x) > 1) {
     stop("x must be length 1.")
   }
-  x <- toupper(x)
+  if (!is.logical(max_per_motif_length) ||
+      length(max_per_motif_length) != 1L ||
+      is.na(max_per_motif_length)) {
+    stop("max_per_motif_length must be TRUE or FALSE.")
+  }
+
+  # (*UCP) tells the regex engine to use Unicode character properties, so whitespace includes characters such as non-breaking spaces.
+  # \\s is how R writes \s inside a string. The regex engine reads it as “one whitespace character.”
+  # + means “one or more in a row.”
+  x <- toupper(gsub("(*UCP)\\s+", "", x, perl = TRUE))
+  sequence_length <- nchar(x)
   k <- unique(k)
-  k <- k[which(k<=nchar(x))]
+  k <- k[which(k <= sequence_length)]
+  if (length(k) == 0L) {
+    return(NULL)
+  }
 
   k2 <- remove_multiples(k)
   kdiff <- setdiff(k, k2)
@@ -66,63 +108,88 @@ find_tandem_repeat <- function(x,
   }
   k <- k2
 
-  tandem_reps <- purrr::map(k, function(y) {
-    mers <- get_xmers(x, y, y-1)
-    frame_indices <- brathering::seq2(c(1:y), c(length(mers)-c((y-1):0)), by = y)
-    names(frame_indices) <- paste0("frame", c(1:y))
-    mers_by_frame <- purrr::map(frame_indices, ~mers[.x])
-    tandem_reps <- purrr::map_dfr(mers_by_frame, find_equal_runs)
-
-    if (nrow(tandem_reps) == 0) {
+  tandem_reps <- parallel::mclapply(k, function(y) {
+    if (y > sequence_length %/% 2L) {
       return(NULL)
     }
 
-    tandem_reps <- tandem_reps |> dplyr::filter(repeats>=min_repeats)
+    mers <- get_xmers(x, y, y - 1L)
+    frame_indices <- lapply(seq_len(y), seq.int, to = length(mers), by = y)
+    tandem_reps <- purrr::map_dfr(frame_indices, function(indices) {
+      runs <- find_equal_runs(mers[indices])
+      dplyr::mutate(
+        runs,
+        start = as.integer(indices[start_index]),
+        end = as.integer(indices[end_index] + y - 1L)
+      )
+    })
 
-    if (nrow(tandem_reps) == 0) {
+    tandem_reps <- dplyr::filter(
+      tandem_reps,
+      repeats >= min_repeats,
+      !grepl("^N+$", seq)
+    )
+
+    if (nrow(tandem_reps) == 0L) {
       return(NULL)
+    }
+
+    if (max_per_motif_length) {
+      tandem_reps <- dplyr::filter(tandem_reps, repeats == max(repeats))
     }
 
     tandem_reps <- tandem_reps |>
-      dplyr::filter(repeats == max(repeats)) |>
-      dplyr::mutate(seq_tandem_len = y)
-    tandem_reps_un <- dplyr::distinct(tandem_reps, seq, repeats)
-
-    z <- purrr::pmap_chr(tandem_reps_un, function(seq, repeats) {
-      paste(rep(seq, repeats), collapse = "")
-    })
-    names(z) <- tandem_reps_un$seq
-    locations <- stringr::str_locate_all(x, z)
-    names(locations) <- names(z)
-    locations <- purrr::map_dfr(locations, as.data.frame)
-
-    tandem_reps <- dplyr::bind_cols(tandem_reps, locations) |>
-      dplyr::arrange(start) |>
-      dplyr::mutate(seq_nth_occurrence = dplyr::row_number(), .by = seq)
-
+      dplyr::mutate(seq_tandem_len = y, .before = start) |>
+      dplyr::arrange(start)
 
     groups <- find_overlap_ranges(starts = tandem_reps$start,
                                   ends = tandem_reps$end)
-    tandem_reps <- tandem_reps |>
-      dplyr::mutate(range_group = groups$group) |>
-      dplyr::mutate(order_from_left_within_seq_tandem_len_and_group = dplyr::row_number(), .by = range_group)
-    # dplyr::mutate(is_leftmost_tandem = ifelse(rank == 1, "*", ""))
-    return(tandem_reps)
-  })
+    tandem_reps$range_group_per_seq_tandem_len <- groups$group
+    if (!max_per_motif_length) {
+      tandem_reps <- dplyr::filter(
+        tandem_reps,
+        repeats == max(repeats),
+        .by = range_group_per_seq_tandem_len
+      )
+    }
 
-  tandem_reps_df <- dplyr::bind_rows(purrr::discard(tandem_reps, is.null)) |>
-    dplyr::select(-start_index, -end_index) |>
-    dplyr::mutate(sequence = x, .before = "seq") |>
-    dplyr::rename("seq_tandem_repeat" = seq)
+    tandem_reps |>
+      dplyr::mutate(
+        seq_nth_occurrence = dplyr::row_number(),
+        .by = seq,
+        .before = range_group_per_seq_tandem_len
+      ) |>
+      dplyr::mutate(
+        order_from_left_within_seq_tandem_len_and_group = dplyr::row_number(),
+        .by = range_group_per_seq_tandem_len
+      )
+  }, mc.cores = mc.cores)
 
-
+  tandem_reps_df <- dplyr::bind_rows(tandem_reps)
   if (nrow(tandem_reps_df) == 0L) {
     return(NULL)
-  } else {
-    tandem_reps_df <- tandem_reps_df |>
-      dplyr::mutate(is_longest_leftmost_tandem_in_group = ifelse(order_from_left_within_seq_tandem_len_and_group == 1 & seq_tandem_len == max(seq_tandem_len), "*", "")) |>
-      dplyr::arrange(-seq_tandem_len, order_from_left_within_seq_tandem_len_and_group)
   }
+
+  tandem_reps_df <- tandem_reps_df |>
+    dplyr::select(-start_index, -end_index) |>
+    #dplyr::mutate(sequence = x, .before = "seq") |>
+    dplyr::rename(seq_tandem_repeat = seq) |>
+    dplyr::arrange(dplyr::desc(seq_tandem_len), order_from_left_within_seq_tandem_len_and_group) |>
+    dplyr::mutate(
+      range_group_unique = dplyr::cur_group_id(),
+      .by = c(seq_tandem_len, range_group_per_seq_tandem_len),
+      .after = range_group_per_seq_tandem_len
+    ) |>
+    dplyr::mutate(
+      is_longest_leftmost_tandem_in_group = ifelse(
+        order_from_left_within_seq_tandem_len_and_group == 1L &
+          seq_tandem_len == max(seq_tandem_len),
+        "*",
+        ""
+      ),
+      .by = range_group_unique
+    ) |>
+    dplyr::mutate(seq_tandem_diversity = purrr::map_int(strsplit(seq_tandem_repeat, ""), dplyr::n_distinct))
 
   return(tandem_reps_df)
 }
@@ -153,6 +220,9 @@ remove_multiples <- function(x) {
 }
 
 find_overlap_ranges <- function(starts, ends) {
+
+  igsc:::.ensure_packages(c("S4Vectors", "IRanges"))
+
   x <- IRanges::IRanges(start = starts, end = ends)
   merged <- IRanges::reduce(x, min.gapwidth = 0L, with.revmap = TRUE)
   groups <- as.list(S4Vectors::mcols(merged)$revmap)
