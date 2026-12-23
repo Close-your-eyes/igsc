@@ -20,8 +20,6 @@
 #'   `comment_indicator`. This can be slow for large files.
 #' @param comment_indicator Character vector of prefixes identifying comment
 #'   lines. Used only when `rm_comments = TRUE`.
-#' @param rm_leading_arrow Logical retained for compatibility. It is currently
-#'   ignored: the leading `">"` is always removed from returned record names.
 #' @param make_names Logical; transform record names with `make_names_fun`.
 #' @param make_names_fun Function, or its name, used when `make_names = TRUE`.
 #'   It must accept the record names through an argument named `string`; the
@@ -41,6 +39,8 @@
 #'   name prepared by [get_fasta_names()]. When supplied, it sets `start_line`
 #'   to the selected header and, unless it is the final record, sets `end_line`
 #'   to the line before the next header.
+#' @param range base or aa range to return per fasta entry;
+#'   calls stringi::str_sub
 #'
 #' @return If `concat = TRUE`, a named character vector with one concatenated
 #'   sequence per FASTA record. If `concat = FALSE`, a named list of character
@@ -64,10 +64,9 @@
 #' unlink(fasta)
 #' }
 read_fasta <- function(file,
-                       trimws = F,
+                       trimws = T,
                        rm_comments = F,
                        comment_indicator = c(";", "#"),
-                       rm_leading_arrow = T,
                        make_names = F, # option for make_names fun e.g. from janitor
                        make_names_fun = janitor::make_clean_names,
                        make_names_args = list(),
@@ -75,7 +74,8 @@ read_fasta <- function(file,
                        end_line = Inf,
                        concat = T,
                        progress = T,
-                       seqname = NULL) {
+                       seqname = NULL,
+                       range = NULL) {
 
   igsc:::.ensure_packages(c("brathering", "janitor"))
 
@@ -96,6 +96,17 @@ read_fasta <- function(file,
 
   if (!is.numeric(start_line) || !is.numeric(end_line) || length(start_line) == 0 || length(end_line) == 0) {
     stop("start_line or end_line is either not numeric or has length zero.")
+  }
+
+  if (!is.null(range)) {
+    if (!is.numeric(range) || length(range) != 2L ||
+        any(!is.finite(range)) || any(range != floor(range)) ||
+        range[1L] < 1 || range[2L] < range[1L]) {
+      stop("range must contain two positive whole numbers in ascending order.", call. = FALSE)
+    }
+    if (!isTRUE(concat) || !isTRUE(start_line == 1) || !isTRUE(end_line == Inf)) {
+      stop("range requires concat = TRUE and the default line bounds.", call. = FALSE)
+    }
   }
 
   make_names_fun <- match.fun(make_names_fun)
@@ -154,7 +165,8 @@ read_fasta <- function(file,
   )
 
   if (trimws) {
-    lines <- stringi::stri_trim_both(lines)
+    #lines <- stringi::stri_trim_both(lines)
+    lines <- stringi::stri_replace_all_charclass(lines, "\\p{White_Space}", "")
   }
 
   # this is slow !!
@@ -196,6 +208,11 @@ read_fasta <- function(file,
   } else {
     lines <- split(lines, rep(seqnames, end-start+2))
   }
+
+  if (!is.null(range)) {
+    lines <- stringi::stri_sub(str = lines, from = min(range), to = max(range))
+  }
+
   names(lines) <- gsub("^>", "", seqnames)
   if (make_names) {
     names(lines) <- do.call(make_names_fun, args = c(list(string = names(lines)), make_names_args))

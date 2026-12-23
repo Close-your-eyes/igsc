@@ -16,6 +16,7 @@ aln_plot(
   base_theme_args = list(white = T),
   theme_args = list(panel.grid = ggplot2::element_blank()),
   pattern_lim_size = 0,
+  pattern_lim_color = "black",
   pattern_lim_pos = c("inner", "outer"),
   pattern_names = 0,
   pattern_names_fun = ggrepel::geom_text_repel,
@@ -85,6 +86,8 @@ base theme.}
 \item{pattern_lim_size}{Numeric text size for annotations showing pattern
 alignment limits. Use \code{0} to omit them. Requires \code{pairwise_alignment}.}
 
+\item{pattern_lim_color}{font color of pattern limits}
+
 \item{pattern_lim_pos}{Position of pattern-limit labels: \code{"inner"} places
 them at each pattern's observed limits and \code{"outer"} places them outside
 the alignment.}
@@ -111,8 +114,11 @@ be inferred).}
 plotted first, at the bottom of the plot. If \code{NULL}, the function attempts
 to infer it from alignment metadata or sequence ranges.}
 
-\item{pos_col, seq_col, name_col}{Column names containing alignment position,
-residue, and sequence name, respectively, when \code{aln} is a data frame.}
+\item{pos_col}{name of column with base or aa positions}
+
+\item{seq_col}{name of column with sequences}
+
+\item{name_col}{name of column with sequence names}
 
 \item{start_end_col}{Name of the column marking the start and end positions
 of patterns. If absent, limits are derived from \code{pos_col}, which may be

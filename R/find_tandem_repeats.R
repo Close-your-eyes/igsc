@@ -113,15 +113,17 @@ find_tandem_repeat <- function(x,
       return(NULL)
     }
 
-    mers <- get_xmers(x, y, y - 1L)
-    frame_indices <- lapply(seq_len(y), seq.int, to = length(mers), by = y)
-    tandem_reps <- purrr::map_dfr(frame_indices, function(indices) {
-      runs <- find_equal_runs(mers[indices])
-      dplyr::mutate(
-        runs,
-        start = as.integer(indices[start_index]),
-        end = as.integer(indices[end_index] + y - 1L)
-      )
+    tandem_reps <- purrr::map_dfr(1:y, function(frame) {
+        runs <- find_equal_runs(get_xmers(
+          sequence = stringi::stri_sub(x, from = frame),
+          x = y,
+          overlap = 0
+        ))
+        dplyr::mutate(
+          runs,
+          start = as.integer(frame + (start_index - 1L) * y),
+          end   = as.integer(frame + end_index * y - 1L)
+        )
     })
 
     tandem_reps <- dplyr::filter(
@@ -164,6 +166,8 @@ find_tandem_repeat <- function(x,
         .by = range_group_per_seq_tandem_len
       )
   }, mc.cores = mc.cores)
+
+
 
   tandem_reps_df <- dplyr::bind_rows(tandem_reps)
   if (nrow(tandem_reps_df) == 0L) {

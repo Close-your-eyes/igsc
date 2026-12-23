@@ -6,10 +6,9 @@
 \usage{
 read_fasta(
   file,
-  trimws = F,
+  trimws = T,
   rm_comments = F,
   comment_indicator = c(";", "#"),
-  rm_leading_arrow = T,
   make_names = F,
   make_names_fun = janitor::make_clean_names,
   make_names_args = list(),
@@ -17,7 +16,8 @@ read_fasta(
   end_line = Inf,
   concat = T,
   progress = T,
-  seqname = NULL
+  seqname = NULL,
+  range = NULL
 )
 }
 \arguments{
@@ -33,9 +33,6 @@ files.}
 
 \item{comment_indicator}{Character vector of prefixes identifying comment
 lines. Used only when \code{rm_comments = TRUE}.}
-
-\item{rm_leading_arrow}{Logical retained for compatibility. It is currently
-ignored: the leading \code{">"} is always removed from returned record names.}
 
 \item{make_names}{Logical; transform record names with \code{make_names_fun}.}
 
@@ -63,6 +60,9 @@ FASTA header, its first whitespace-delimited field, or the chromosome-style
 name prepared by \code{\link[=get_fasta_names]{get_fasta_names()}}. When supplied, it sets \code{start_line}
 to the selected header and, unless it is the final record, sets \code{end_line}
 to the line before the next header.}
+
+\item{range}{base or aa range to return per fasta entry;
+calls stringi::str_sub}
 }
 \value{
 If \code{concat = TRUE}, a named character vector with one concatenated

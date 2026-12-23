@@ -53,8 +53,6 @@
 #' @param subject_name Name of the subject sequence in `aln`. The subject is
 #'   plotted first, at the bottom of the plot. If `NULL`, the function attempts
 #'   to infer it from alignment metadata or sequence ranges.
-#' @param pos_col,seq_col,name_col Column names containing alignment position,
-#'   residue, and sequence name, respectively, when `aln` is a data frame.
 #' @param start_end_col Name of the column marking the start and end positions
 #'   of patterns. If absent, limits are derived from `pos_col`, which may be
 #'   inaccurate for patterns crossing the origin of a circular reference.
@@ -96,6 +94,10 @@
 #'   then length). The subject remains first.
 #' @param order_numeric_seq_names Logical; if all sequence names are numeric,
 #'   order them numerically rather than lexicographically.
+#' @param pattern_lim_color font color of pattern limits
+#' @param pos_col name of column with base or aa positions
+#' @param seq_col name of column with sequences
+#' @param name_col name of column with sequence names
 #'
 #' @return A `ggplot` object representing the alignment.
 #' @export
@@ -177,6 +179,7 @@ aln_plot <- function(aln,
                      base_theme_args = list(white = T),
                      theme_args = list(panel.grid = ggplot2::element_blank()),
                      pattern_lim_size = 0,
+                     pattern_lim_color = "black",
                      pattern_lim_pos = c("inner", "outer"),
                      pattern_names = 0, # make numeric, zero = disabled
                      pattern_names_fun = ggrepel::geom_text_repel,
@@ -381,6 +384,7 @@ aln_plot <- function(aln,
                            name_col = name_col,
                            pos_col = pos_col,
                            pattern_lim_pos = pattern_lim_pos,
+                           pattern_lim_color = pattern_lim_color,
                            verbose = verbose,
                            yaxis = yaxis,
                            aln = aln)
@@ -968,6 +972,7 @@ add_pattern_lims <- function(plot,
                              name_col,
                              pos_col,
                              pattern_lim_pos,
+                             pattern_lim_color,
                              verbose,
                              yaxis,
                              aln) {
@@ -989,8 +994,13 @@ add_pattern_lims <- function(plot,
     label_plot_pos <- ifelse(pattern_lim_pos == "inner", rlang::sym("inner_position"), rlang::sym("outer_position"))
     # nudge labels alternating up and down?
     plot <- plot + ggplot2::geom_text(data = ranges,
-                                      ggplot2::aes(x = !!label_plot_pos, y = !!rlang::sym(yaxis), label = label),
+                                      ggplot2::aes(
+                                        x = !!label_plot_pos,
+                                        y = !!rlang::sym(yaxis),
+                                        label = label
+                                      ),
                                       size = pattern_lim_size,
+                                      color = pattern_lim_color,
                                       inherit.aes = F)
   } else if (pattern_lim_size > 0) {
     if (verbose) {
