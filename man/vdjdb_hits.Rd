@@ -2,7 +2,7 @@
 % Please edit documentation in R/vdjdb_hits.R
 \name{vdjdb_hits}
 \alias{vdjdb_hits}
-\title{Compare CDR3 of TCR from sequencing to known CDR3 in the vdjdb}
+\title{Compare CDR3 of TCR from sequencing to known CDR3 in the VDJdb}
 \usage{
 vdjdb_hits(
   tcrs,
@@ -11,92 +11,96 @@ vdjdb_hits(
   tcr_tr_col = NULL,
   vdj_cdr3_col = NULL,
   tcr_cdr3_col = NULL,
-  TRAxTRB = F,
+  TRAxTRB = FALSE,
   max_lvdist = 3,
-  BLOSUM62_similarity = F,
+  BLOSUM62_similarity = FALSE,
   lapply_fun = lapply,
+  pairwiseAlignment_args = list(substitutionMatrix = "BLOSUM62"),
   ...
 )
 }
 \arguments{
-\item{tcrs}{data frame with CDR3 seq data; e.g. cl_long from clonotype prep
-or see system.file("extdata", "example_TCR.tsv.gz", package = "igsc")}
+\item{tcrs}{Data frame of sequenced TCR CDR3 sequences. Two columns are
+minimally required: chain and aa acid.}
 
-\item{vdjdb}{data frame of TCR data from vdjdb;
-if not provided system.file("extdata", "vdjdb.tsv.gz", package = "igsc")
-is used (downloaded 23/09/2025)}
+\item{vdjdb}{Reference data frame from VDJdb. If \code{NULL}, the bundled
+\code{vdjdb.tsv.gz} (downloaded 23/09/2025) is used. Two columns are
+minimally required: chain and aa acid.}
 
-\item{vdj_tr_col}{column with TCR chain in the vdjdb reference data frame
-(should contain TRA and/or TRB only);
-if NULL: guessed}
+\item{vdj_tr_col}{Chain column in \code{vdjdb} (TRA or TRB). If \code{NULL}, guessed.}
 
-\item{tcr_tr_col}{column with TCR chain in the tcrs data frame
-(should contain TRA and/or TRB only)
-if NULL: guessed}
+\item{tcr_tr_col}{Chain column in \code{tcrs} (TRA or TRB). If \code{NULL}, guessed.}
 
-\item{vdj_cdr3_col}{column with CDR3s in the vdjdb reference data frame
-if NULL: guessed}
+\item{vdj_cdr3_col}{CDR3 column in \code{vdjdb}. If \code{NULL}, guessed.}
 
-\item{tcr_cdr3_col}{column with CDR3s in the tcrs data frame
-if NULL: guessed}
+\item{tcr_cdr3_col}{CDR3 column in \code{tcrs}. If \code{NULL}, guessed.}
 
-\item{TRAxTRB}{FALSE: compare TRA vs TRA and TRB vs TRB only,
-TRUE: TRA vs TRB only;
-provide T, F or c(T,F); the latter does both}
+\item{TRAxTRB}{\code{FALSE} compares matching chains; \code{TRUE} compares opposite
+chains in both directions. Use \code{c(FALSE, TRUE)} for both.}
 
-\item{max_lvdist}{maximum levensthein distance between CDR3s for return
-(also filtering before BLOSUM62 similarity calculation)}
+\item{max_lvdist}{Maximum Levenshtein distance for returned matches.}
 
-\item{BLOSUM62_similarity}{calculate similarity (pairwise alignment) between
-CDR3s based on BLOSUM62 substitution matrix}
+\item{BLOSUM62_similarity}{Whether to calculate pairwise alignment scores.
+BLOSUM62 is used by default; another matrix can be specified in
+\code{pairwiseAlignment_args}.}
 
-\item{lapply_fun}{lapply function for levensthein distance calculation,
-suggested are lapply, pblapply::pblapply, parallel::mclapply;
-however stringdist package uses multiple threads: getOption("sd_num_thread")}
+\item{lapply_fun}{Function with an \code{lapply()}-like interface, e.g. \code{\link[=lapply]{lapply()}},
+\code{\link[pbapply:pblapply]{pbapply::pblapply()}} or \code{\link[parallel:mclapply]{parallel::mclapply()}}.}
 
-\item{...}{arguments passed to mapply_fun and lapply_fun,
-most relevant: mc.cores (e.g parallel::detectCores())}
+\item{pairwiseAlignment_args}{Named list of arguments passed to
+\code{\link[pwalign:pairwiseAlignment]{pwalign::pairwiseAlignment()}} through \code{\link[=get_alignment_scores]{get_alignment_scores()}}. The
+substitution matrix defaults to BLOSUM62 when omitted.}
+
+\item{...}{Additional arguments passed to \code{lapply_fun}, e.g. \code{mc.cores} with
+\code{parallel::mclapply}. Do not pass \code{mc.cores} to base \code{lapply}. The
+stringdist thread count is controlled by \code{getOption("sd_num_thread")}.}
 }
 \value{
-data frame of matched CDR3 from tcrs and vdjdb
+A tibble with character columns \code{cdr3_vdjdb}, \code{cdr3_tcr}, \code{chain_tcr}
+and \code{chain_vdjdb}, and numeric \code{lv}. Optional score columns are named as
+specified by \code{\link[=get_alignment_scores]{get_alignment_scores()}} (e.g. \code{BLOSUM62}, \code{BLOSUM62_rel}).
+Missing or empty CDR3 sequences are omitted; empty inputs or no matches
+return a zero-row tibble with the same columns and types.
 }
 \description{
-Matching CDR3 with references known antigen specificity may help to
-narrow potential antigen specificity. Here this is done simply by comparing
-aa sequences with levensthein distance (lv). Export a tsv of all or selected
-entries here https://vdjdb.cdr3.net/search. Provide that tsv as data frame
-(vdjdb). From vdjdb and tcrs distinct rows are compared by lv and if selected
-by amino acid similarity (BLOSUM62_similarity). Returned data frame may be
-joined to original columns from vdjdb and tcrs followed by plotting with
-ggplot2 (see example).
+Matching CDR3 sequences with references of known antigen specificity may help
+narrow potential antigen specificity. Distinct chain/CDR3 pairs are compared
+by Levenshtein distance (lv) and optionally by amino acid alignment scores.
+Export a TSV of selected entries at https://vdjdb.cdr3.net/search and provide
+it as a data frame. Sequence similarity alone does not establish antigen
+specificity.
 }
 \examples{
 \dontrun{
-# tcrs data frame with sequencing data from TCRs has to be created (cl_long is appropriate)
-vdjdb_complete <- as.data.frame(vroom::vroom(system.file("extdata", "vdjdb.tsv.gz", package = "igsc"), .name_repair = make.names))
-tcr_data <- as.data.frame(vroom::vroom(system.file("extdata", "example_TCR.tsv.gz", package = "igsc")))
+vdjdb_complete <- as.data.frame(vroom::vroom(
+  system.file("extdata", "vdjdb.tsv.gz", package = "igsc"),
+  .name_repair = make.names
+))
+tcr_data <- as.data.frame(vroom::vroom(
+  system.file("extdata", "example_TCR.tsv.gz", package = "igsc")
+))
 vdjdb_hs <- vdjdb_complete |>
   dplyr::filter(Species == "HomoSapiens") |>
-  dplyr::rename("chain" = Gene)
-# dont differ MHC (CD4 vs CD8 origin) here, but you may
-uni_res <- igsc::vdjdb_hits(vdjdb = vdjdb_hs,
-                            tcrs = tcr_data,
-                            TRAxTRB = c(F, T), # TRA vs TRA, TRB vs TRB and TRA vs TRB
-                            max_lvdist = 8) # max distance (max n of unequal aa in CDR3)
-res <- uni_res |>
-  dplyr::left_join(vdjdb_hs, by = c("chain_vdjdb" = "chain", "CDR3_vdjdb" = "CDR3", "MHC.class" = "MHC.class"))
-# filter for most reliable hits
-res2 <- res |>
-  #dplyr::filter(Score>1) |> # only most confident entries from vdjdb, see: https://github.com/antigenomics/vdjdb-db
-  #dplyr::filter(lv == 0) |> # exact matches only
-  dplyr::group_by(CDR3_vdjdb, CDR3_tcr, lv, chain_tcr, chain_vdjdb, MHC.class, Epitope, Epitope.gene, Epitope.species) |>
-  dplyr::summarise(Score = paste(unique(Score), collapse = ","), count = dplyr::n(), .groups = "drop") |>
-  dplyr::add_count(CDR3_tcr) # some CDR3 may have multiple Epitope hits
+  dplyr::rename(chain = Gene)
 
-plot <- ggplot(res2, aes(x = Epitope.gene)) +
-  geom_bar(aes(fill = Epitope.species), color = "black") +
-  theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+uni_res <- vdjdb_hits(tcr_data, vdjdb_hs,
+                      TRAxTRB = c(FALSE, TRUE), max_lvdist = 8)
+res <- uni_res |>
+  dplyr::left_join(vdjdb_hs,
+    by = c("chain_vdjdb" = "chain", "cdr3_vdjdb" = "CDR3"),
+    relationship = "many-to-many"
+  )
+res2 <- res |>
+  dplyr::group_by(cdr3_vdjdb, cdr3_tcr, lv, chain_tcr, chain_vdjdb,
+                  MHC.class, Epitope, Epitope.gene, Epitope.species) |>
+  dplyr::summarise(Score = paste(unique(Score), collapse = ","),
+                   count = dplyr::n(), .groups = "drop") |>
+  dplyr::add_count(cdr3_tcr)
+
+ggplot2::ggplot(res2, ggplot2::aes(x = Epitope.gene)) +
+  ggplot2::geom_bar(ggplot2::aes(fill = Epitope.species), color = "black") +
+  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)) +
   colrr::scale_fill_custom() +
-  facet_wrap(vars(MHC.class), scales = "free")
+  ggplot2::facet_wrap(ggplot2::vars(MHC.class), scales = "free")
 }
 }

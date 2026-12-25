@@ -7,54 +7,51 @@
 get_alignment_scores(
   x,
   y = NULL,
-  substitution_matrix = "BLOSUM62",
-  score_col = substitution_matrix,
-  normalized_col = paste0(score_col, "_rel"),
+  score_col = NULL,
+  normalized_col = NULL,
   return = c("mat", "df"),
   return_score = c("score", "normalized"),
-  make_unique = F,
-  ...
+  make_unique = FALSE,
+  pairwiseAlignment_args = list(substitutionMatrix = "BLOSUM62")
 )
 }
 \arguments{
-\item{x}{A character vector or sequence-set object containing the first set
-of biological sequences. It must not be empty.}
+\item{x}{A non-empty character vector or sequence-set object. Missing and
+empty sequences are not allowed.}
 
-\item{y}{A character vector or sequence-set object containing the second set
-of biological sequences, or \code{NULL}. When supplied, it must have the same
-length as \code{x}. When \code{NULL}, all ordered pairs in \code{x} are compared.}
+\item{y}{A character vector or sequence-set object, or \code{NULL}. If supplied,
+the shorter vector is recycled to the length of the longer vector, with a
+warning when the longer length is not an exact multiple of the shorter.}
 
-\item{substitution_matrix}{A substitution matrix or a single character
-string naming a matrix accepted by \code{\link[pwalign:pairwiseAlignment]{pwalign::pairwiseAlignment()}}. Defaults
-to \code{"BLOSUM62"}.}
+\item{score_col}{Name of the raw-score result. If \code{NULL}, the substitution
+matrix name is used when available; otherwise \code{"score"} is used.}
 
-\item{score_col}{A single, non-missing character string used as the name of
-the raw-score result. When \code{NULL}, the substitution-matrix name is used if
-available; otherwise \code{"score"} is used.}
+\item{normalized_col}{Name of the normalized-score result. If \code{NULL},
+\code{"_rel"} is appended to \code{score_col}. Score names must be distinct,
+non-empty strings and must not be \code{"x"} or \code{"y"}.}
 
-\item{normalized_col}{A single, non-missing character string used as the
-name of the normalized-score result. When \code{NULL}, \code{"_rel"} is appended to
-\code{score_col}.}
+\item{return}{\code{"mat"} returns a named list of matrices; \code{"df"} returns a data
+frame. Matrix rows represent \code{x} sequences, columns represent \code{y}
+sequences, and unobserved combinations are \code{NA}.}
 
-\item{return}{Output format: \code{"mat"} returns a named list of matrices and
-\code{"df"} returns a data frame. In matrix output, rows represent \code{x} sequences
-and columns represent \code{y} sequences; unobserved combinations are \code{NA}.}
+\item{return_score}{One or both of \code{"score"} and \code{"normalized"}.}
 
-\item{return_score}{One or both of \code{"score"} and \code{"normalized"}, specifying
-which score types to return. Defaults to both.}
+\item{make_unique}{If \code{TRUE}, calculate each distinct ordered sequence pair
+only once, after recycling (or after expanding all pairs when \code{y} is \code{NULL}).}
 
-\item{make_unique}{make x,y pairwise unique?}
-
-\item{...}{Additional arguments passed to \code{\link[pwalign:pairwiseAlignment]{pwalign::pairwiseAlignment()}},
-such as \code{type}, \code{gapOpening}, and \code{gapExtension}. \code{scoreOnly} and
-\code{substitutionMatrix} are set internally and must not be supplied.}
+\item{pairwiseAlignment_args}{Named list of arguments passed to
+\code{\link[pwalign:pairwiseAlignment]{pwalign::pairwiseAlignment()}} for both pairwise and self-alignment scores,
+e.g. \code{substitutionMatrix}, \code{type}, \code{gapOpening}, and \code{gapExtension}.
+The default substitution matrix is \code{"BLOSUM62"} if omitted. The matrix
+can be a built-in name or a custom matrix. \code{pattern}, \code{subject}, and
+\code{scoreOnly} are set internally and must not be supplied.
+Built-in matrices: BLOSUM45, BLOSUM50, BLOSUM62, BLOSUM80, BLOSUM100,
+PAM30, PAM40, PAM70, PAM120, PAM250.}
 }
 \value{
-If \code{return = "df"}, a data frame containing \code{x}, \code{y}, and the
-requested score columns. If \code{return = "mat"}, a named list containing one
-matrix per requested score type. A normalized score is the pairwise score
-divided by the mean of the two corresponding self-alignment scores. It is
-\code{NA} when that mean is zero.
+A data frame with \code{x}, \code{y} and the requested score columns, or a
+named list containing one matrix per requested score type. Normalized
+scores are \code{NA} when the mean self-alignment score is zero or non-finite.
 }
 \description{
 Aligns corresponding elements of \code{x} and \code{y} and optionally normalizes each
@@ -67,12 +64,12 @@ get_alignment_scores(
   y = c("CASSIRSSYEQYF", "CASSPGQGTNEQFF"),
   return = "df"
 )
-
 get_alignment_scores(
   x = c("CASSLGQETQYF", "CASSIRSSYEQYF"),
-  return = "mat",
   return_score = "normalized",
-  gapOpening = 10,
-  gapExtension = 0.5
+  pairwiseAlignment_args = list(substitutionMatrix = "BLOSUM80",
+                                gapOpening = 10, gapExtension = 0.5)
 )
+d <- data(package = "pwalign")$results
+cat(d[d[, "Title"] == "Predefined scoring matrices", "Item"])
 }

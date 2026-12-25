@@ -1,73 +1,75 @@
-#' Compare CDR3 of TCR from sequencing to known CDR3 in the vdjdb
+#' Compare CDR3 of TCR from sequencing to known CDR3 in the VDJdb
 #'
-#' Matching CDR3 with references known antigen specificity may help to
-#' narrow potential antigen specificity. Here this is done simply by comparing
-#' aa sequences with levensthein distance (lv). Export a tsv of all or selected
-#' entries here https://vdjdb.cdr3.net/search. Provide that tsv as data frame
-#' (vdjdb). From vdjdb and tcrs distinct rows are compared by lv and if selected
-#' by amino acid similarity (BLOSUM62_similarity). Returned data frame may be
-#' joined to original columns from vdjdb and tcrs followed by plotting with
-#' ggplot2 (see example).
+#' Matching CDR3 sequences with references of known antigen specificity may help
+#' narrow potential antigen specificity. Distinct chain/CDR3 pairs are compared
+#' by Levenshtein distance (lv) and optionally by amino acid alignment scores.
+#' Export a TSV of selected entries at https://vdjdb.cdr3.net/search and provide
+#' it as a data frame. Sequence similarity alone does not establish antigen
+#' specificity.
 #'
-#' @param tcrs data frame with CDR3 seq data; e.g. cl_long from clonotype prep
-#' or see system.file("extdata", "example_TCR.tsv.gz", package = "igsc")
-#' @param vdjdb data frame of TCR data from vdjdb;
-#' if not provided system.file("extdata", "vdjdb.tsv.gz", package = "igsc")
-#' is used (downloaded 23/09/2025)
-#' @param vdj_tr_col column with TCR chain in the vdjdb reference data frame
-#' (should contain TRA and/or TRB only);
-#' if NULL: guessed
-#' @param tcr_tr_col column with TCR chain in the tcrs data frame
-#' (should contain TRA and/or TRB only)
-#' if NULL: guessed
-#' @param vdj_cdr3_col column with CDR3s in the vdjdb reference data frame
-#' if NULL: guessed
-#' @param tcr_cdr3_col column with CDR3s in the tcrs data frame
-#' if NULL: guessed
-#' @param TRAxTRB FALSE: compare TRA vs TRA and TRB vs TRB only,
-#' TRUE: TRA vs TRB only;
-#' provide T, F or c(T,F); the latter does both
-#' @param max_lvdist maximum levensthein distance between CDR3s for return
-#' (also filtering before BLOSUM62 similarity calculation)
-#' @param BLOSUM62_similarity calculate similarity (pairwise alignment) between
-#' CDR3s based on BLOSUM62 substitution matrix
-#' @param ... arguments passed to mapply_fun and lapply_fun,
-#' most relevant: mc.cores (e.g parallel::detectCores())
-#' @param lapply_fun lapply function for levensthein distance calculation,
-#' suggested are lapply, pblapply::pblapply, parallel::mclapply;
-#' however stringdist package uses multiple threads: getOption("sd_num_thread")
+#' @param tcrs Data frame of sequenced TCR CDR3 sequences. Two columns are
+#'    minimally required: chain and aa acid.
+#' @param vdjdb Reference data frame from VDJdb. If `NULL`, the bundled
+#'   `vdjdb.tsv.gz` (downloaded 23/09/2025) is used. Two columns are
+#'    minimally required: chain and aa acid.
+#' @param vdj_tr_col Chain column in `vdjdb` (TRA or TRB). If `NULL`, guessed.
+#' @param tcr_tr_col Chain column in `tcrs` (TRA or TRB). If `NULL`, guessed.
+#' @param vdj_cdr3_col CDR3 column in `vdjdb`. If `NULL`, guessed.
+#' @param tcr_cdr3_col CDR3 column in `tcrs`. If `NULL`, guessed.
+#' @param TRAxTRB `FALSE` compares matching chains; `TRUE` compares opposite
+#'   chains in both directions. Use `c(FALSE, TRUE)` for both.
+#' @param max_lvdist Maximum Levenshtein distance for returned matches.
+#' @param BLOSUM62_similarity Whether to calculate pairwise alignment scores.
+#'   BLOSUM62 is used by default; another matrix can be specified in
+#'   `pairwiseAlignment_args`.
+#' @param lapply_fun Function with an `lapply()`-like interface, e.g. [lapply()],
+#'   [pbapply::pblapply()] or [parallel::mclapply()].
+#' @param pairwiseAlignment_args Named list of arguments passed to
+#'   [pwalign::pairwiseAlignment()] through [get_alignment_scores()]. The
+#'   substitution matrix defaults to BLOSUM62 when omitted.
+#' @param ... Additional arguments passed to `lapply_fun`, e.g. `mc.cores` with
+#'   `parallel::mclapply`. Do not pass `mc.cores` to base `lapply`. The
+#'   stringdist thread count is controlled by `getOption("sd_num_thread")`.
 #'
-#' @return data frame of matched CDR3 from tcrs and vdjdb
+#' @return A tibble with character columns `cdr3_vdjdb`, `cdr3_tcr`, `chain_tcr`
+#'   and `chain_vdjdb`, and numeric `lv`. Optional score columns are named as
+#'   specified by [get_alignment_scores()] (e.g. `BLOSUM62`, `BLOSUM62_rel`).
+#'   Missing or empty CDR3 sequences are omitted; empty inputs or no matches
+#'   return a zero-row tibble with the same columns and types.
 #' @export
 #'
 #' @examples
 #' \dontrun{
-#' # tcrs data frame with sequencing data from TCRs has to be created (cl_long is appropriate)
-#' vdjdb_complete <- as.data.frame(vroom::vroom(system.file("extdata", "vdjdb.tsv.gz", package = "igsc"), .name_repair = make.names))
-#' tcr_data <- as.data.frame(vroom::vroom(system.file("extdata", "example_TCR.tsv.gz", package = "igsc")))
+#' vdjdb_complete <- as.data.frame(vroom::vroom(
+#'   system.file("extdata", "vdjdb.tsv.gz", package = "igsc"),
+#'   .name_repair = make.names
+#' ))
+#' tcr_data <- as.data.frame(vroom::vroom(
+#'   system.file("extdata", "example_TCR.tsv.gz", package = "igsc")
+#' ))
 #' vdjdb_hs <- vdjdb_complete |>
 #'   dplyr::filter(Species == "HomoSapiens") |>
-#'   dplyr::rename("chain" = Gene)
-#' # dont differ MHC (CD4 vs CD8 origin) here, but you may
-#' uni_res <- igsc::vdjdb_hits(vdjdb = vdjdb_hs,
-#'                             tcrs = tcr_data,
-#'                             TRAxTRB = c(F, T), # TRA vs TRA, TRB vs TRB and TRA vs TRB
-#'                             max_lvdist = 8) # max distance (max n of unequal aa in CDR3)
-#' res <- uni_res |>
-#'   dplyr::left_join(vdjdb_hs, by = c("chain_vdjdb" = "chain", "CDR3_vdjdb" = "CDR3", "MHC.class" = "MHC.class"))
-#' # filter for most reliable hits
-#' res2 <- res |>
-#'   #dplyr::filter(Score>1) |> # only most confident entries from vdjdb, see: https://github.com/antigenomics/vdjdb-db
-#'   #dplyr::filter(lv == 0) |> # exact matches only
-#'   dplyr::group_by(CDR3_vdjdb, CDR3_tcr, lv, chain_tcr, chain_vdjdb, MHC.class, Epitope, Epitope.gene, Epitope.species) |>
-#'   dplyr::summarise(Score = paste(unique(Score), collapse = ","), count = dplyr::n(), .groups = "drop") |>
-#'   dplyr::add_count(CDR3_tcr) # some CDR3 may have multiple Epitope hits
+#'   dplyr::rename(chain = Gene)
 #'
-#' plot <- ggplot(res2, aes(x = Epitope.gene)) +
-#'   geom_bar(aes(fill = Epitope.species), color = "black") +
-#'   theme(axis.text.x = element_text(angle = 45, hjust = 1)) +
+#' uni_res <- vdjdb_hits(tcr_data, vdjdb_hs,
+#'                       TRAxTRB = c(FALSE, TRUE), max_lvdist = 8)
+#' res <- uni_res |>
+#'   dplyr::left_join(vdjdb_hs,
+#'     by = c("chain_vdjdb" = "chain", "cdr3_vdjdb" = "CDR3"),
+#'     relationship = "many-to-many"
+#'   )
+#' res2 <- res |>
+#'   dplyr::group_by(cdr3_vdjdb, cdr3_tcr, lv, chain_tcr, chain_vdjdb,
+#'                   MHC.class, Epitope, Epitope.gene, Epitope.species) |>
+#'   dplyr::summarise(Score = paste(unique(Score), collapse = ","),
+#'                    count = dplyr::n(), .groups = "drop") |>
+#'   dplyr::add_count(cdr3_tcr)
+#'
+#' ggplot2::ggplot(res2, ggplot2::aes(x = Epitope.gene)) +
+#'   ggplot2::geom_bar(ggplot2::aes(fill = Epitope.species), color = "black") +
+#'   ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)) +
 #'   colrr::scale_fill_custom() +
-#'   facet_wrap(vars(MHC.class), scales = "free")
+#'   ggplot2::facet_wrap(ggplot2::vars(MHC.class), scales = "free")
 #' }
 vdjdb_hits <- function(tcrs,
                        vdjdb = NULL,
@@ -75,114 +77,133 @@ vdjdb_hits <- function(tcrs,
                        tcr_tr_col = NULL,
                        vdj_cdr3_col = NULL,
                        tcr_cdr3_col = NULL,
-                       TRAxTRB = F,
+                       TRAxTRB = FALSE,
                        max_lvdist = 3,
-                       BLOSUM62_similarity = F,
+                       BLOSUM62_similarity = FALSE,
                        lapply_fun = lapply,
+                       pairwiseAlignment_args = list(substitutionMatrix = "BLOSUM62"),
                        ...) {
-
-  igsc:::.ensure_package("stringdist")
-
-  if (missing(tcrs)) {
+  if (missing(tcrs) || !is.data.frame(tcrs)) {
     stop("Please provide a tcrs data frame.")
   }
-
   if (is.null(vdjdb)) {
-    vdjdb <- as.data.frame(vroom::vroom(system.file("extdata", "vdjdb.tsv.gz", package = "igsc"),
-                                        show_col_types = F,
-                                        progress = F,
-                                        .name_repair = make.names))
+    vdjdb <- as.data.frame(vroom::vroom(
+      system.file("extdata", "vdjdb.tsv.gz", package = "igsc"),
+      show_col_types = FALSE, progress = FALSE, .name_repair = make.names
+    ))
   }
-
-
-  # detect column names
-  if (is.null(vdj_tr_col)) {
-    vdj_tr_col <- names(which.max(prop_TRA_TRB(vdjdb)))
+  if (!is.data.frame(vdjdb)) {
+    stop("vdjdb must be a data frame.")
   }
-  if (is.null(vdj_cdr3_col)) {
-    vdj_cdr3_col <- names(which.max(prop_CDR3_start(vdjdb)))
+  if (!is.logical(TRAxTRB) || !length(TRAxTRB) || anyNA(TRAxTRB)) {
+    stop("`TRAxTRB` must be a non-empty logical vector without missing values.")
   }
-  if (is.null(tcr_tr_col)) {
-    tcr_tr_col <- names(which.max(prop_TRA_TRB(tcrs)))
+  TRAxTRB <- unique(TRAxTRB)
+  if (!is.numeric(max_lvdist) || length(max_lvdist) != 1L ||
+      is.na(max_lvdist) || max_lvdist < 0) {
+    stop("`max_lvdist` must be a single non-negative number.")
   }
-  if (is.null(tcr_cdr3_col)) {
-    tcr_cdr3_col <- names(which.max(prop_CDR3_start(tcrs)))
-  }
-
-  # check if columns exist
-  if (any(!c(vdj_tr_col, vdj_cdr3_col) %in% names(vdjdb))) {
-    stop("vdj_tr_col or vdj_cdr3_col not found in vdjdb.")
-  }
-  if (any(!c(tcr_tr_col, tcr_cdr3_col) %in% names(tcrs))) {
-    stop("tcr_tr_col or tcr_cdr3_col not found in tcrs.")
-  }
-
-  if (vdj_tr_col == tcr_tr_col) {
-    message("Making tcr_tr_col and vdj_tr_col unique.")
-    names(vdjdb)[which(names(vdjdb) == vdj_tr_col)] <- paste0(vdj_tr_col, "_vdjdb")
-    vdj_tr_col <- paste0(vdj_tr_col, "_vdjdb")
-    names(tcrs)[which(names(tcrs) == tcr_tr_col)] <- paste0(tcr_tr_col, "_tcr")
-    tcr_tr_col <- paste0(tcr_tr_col, "_tcr")
-  }
-
-  if (vdj_cdr3_col == tcr_cdr3_col) {
-    message("Making tcr_cdr3_col and vdj_cdr3_col unique.")
-    names(vdjdb)[which(names(vdjdb) == vdj_cdr3_col)] <- paste0(vdj_cdr3_col, "_vdjdb")
-    vdj_cdr3_col <- paste0(vdj_cdr3_col, "_vdjdb")
-    names(tcrs)[which(names(tcrs) == tcr_cdr3_col)] <- paste0(tcr_cdr3_col, "_tcr")
-    tcr_cdr3_col <- paste0(tcr_cdr3_col, "_tcr")
-  }
-
-  message("tcr_tr_col: ", tcr_tr_col)
-  message("vdj_tr_col: ", vdj_tr_col)
-  message("tcr_cdr3_col: ", tcr_cdr3_col)
-  message("vdj_cdr3_col: ", vdj_cdr3_col)
-
-
-  vdjdb[[vdj_tr_col]] <- toupper(vdjdb[[vdj_tr_col]])
-  vdjdb[[vdj_cdr3_col]] <- toupper(vdjdb[[vdj_cdr3_col]])
-  tcrs[[tcr_tr_col]] <- toupper(tcrs[[tcr_tr_col]])
-  tcrs[[tcr_cdr3_col]] <- toupper(tcrs[[tcr_cdr3_col]])
-
-
-  if (!all(unique(vdjdb[[vdj_tr_col]]) %in% c("TRA", "TRB"))) {
-    stop(paste0(vdj_tr_col, " column should only contain TRA and/or TRB."))
-  }
-  if (!all(unique(tcrs[[tcr_tr_col]]) %in% c("TRA", "TRB"))) {
-    stop(paste0(tcr_tr_col, " column should only contain TRA and/or TRB."))
+  if (!is.logical(BLOSUM62_similarity) || length(BLOSUM62_similarity) != 1L ||
+      is.na(BLOSUM62_similarity)) {
+    stop("`BLOSUM62_similarity` must be TRUE or FALSE.")
   }
 
   lapply_fun <- match.fun(lapply_fun)
+  dots <- list(...)
+  ncores <- 1L
+  if ("mc.cores" %in% names(dots)) {
+    ncores <- dots[["mc.cores"]]
+    if (!is.numeric(ncores) || length(ncores) != 1L || !is.finite(ncores) ||
+        ncores < 1 || ncores != floor(ncores)) {
+      stop("`mc.cores` must be a positive whole number.")
+    }
+    if (identical(lapply_fun, base::lapply)) {
+      stop("`mc.cores` is not supported by base lapply; use parallel::mclapply.")
+    }
+  }
 
-  vdjdb <- dplyr::distinct(vdjdb, !!rlang::sym(vdj_cdr3_col), !!rlang::sym(vdj_tr_col))
-  tcrs <- dplyr::distinct(tcrs, !!rlang::sym(tcr_tr_col), !!rlang::sym(tcr_cdr3_col))
+  empty <- empty_vdjdb_matches()
+  if (BLOSUM62_similarity) {
+    pairwiseAlignment_args <- normalize_pairwise_args(pairwiseAlignment_args)
+    score_names <- alignment_score_names(pairwiseAlignment_args)
+    empty[[score_names[[1L]]]] <- numeric(0)
+    empty[[score_names[[2L]]]] <- numeric(0)
+  }
 
-  matches <- do.call(rbind, lapply(TRAxTRB,
-                                   vdjdb_tcrs_match_fun,
-                                   vdjdb = vdjdb,
-                                   tcrs = tcrs,
-                                   vdj_tr_col = vdj_tr_col,
-                                   tcr_tr_col = tcr_tr_col,
-                                   vdj_cdr3_col = vdj_cdr3_col,
-                                   tcr_cdr3_col = tcr_cdr3_col,
-                                   max_lvdist = max_lvdist,
-                                   lapply_fun = lapply_fun,
-                                   ...))
+  if (!nrow(tcrs) || !nrow(vdjdb)) {
+    return(empty)
+  }
 
+  # Resolve names before extracting columns into a stable, ungrouped schema.
+  if (is.null(vdj_tr_col)) {
+    vdj_tr_col <- guess_vdjdb_col(prop_TRA_TRB(vdjdb), "vdj_tr_col")
+  }
+  if (is.null(vdj_cdr3_col)) {
+    vdj_cdr3_col <- guess_vdjdb_col(prop_CDR3_start(vdjdb), "vdj_cdr3_col")
+  }
+  if (is.null(tcr_tr_col)) {
+    tcr_tr_col <- guess_vdjdb_col(prop_TRA_TRB(tcrs), "tcr_tr_col")
+  }
+  if (is.null(tcr_cdr3_col)) {
+    tcr_cdr3_col <- guess_vdjdb_col(prop_CDR3_start(tcrs), "tcr_cdr3_col")
+  }
 
-  matches <- dplyr::bind_cols(matches,
-                              get_alignment_scores(x = matches[[vdj_cdr3_col]],
-                                                   y = matches[[tcr_cdr3_col]],
-                                                   substitution_matrix = "BLOSUM62",
-                                                   ...)
+  check_vdjdb_columns(vdjdb, vdj_tr_col, vdj_cdr3_col, "vdjdb")
+  check_vdjdb_columns(tcrs, tcr_tr_col, tcr_cdr3_col, "tcrs")
+
+  vdjdb <- data.frame(
+    chain_vdjdb = toupper(vdjdb[[vdj_tr_col]]),
+    cdr3_vdjdb = toupper(vdjdb[[vdj_cdr3_col]]),
+    stringsAsFactors = FALSE
+  )
+  tcrs <- data.frame(
+    chain_tcr = toupper(tcrs[[tcr_tr_col]]),
+    cdr3_tcr = toupper(tcrs[[tcr_cdr3_col]]),
+    stringsAsFactors = FALSE
   )
 
+  if (!all(vdjdb$chain_vdjdb %in% c("TRA", "TRB"))) {
+    stop(vdj_tr_col, " column should only contain TRA and/or TRB.")
+  }
+  if (!all(tcrs$chain_tcr %in% c("TRA", "TRB"))) {
+    stop(tcr_tr_col, " column should only contain TRA and/or TRB.")
+  }
 
+  vdjdb <- unique(vdjdb[!is.na(vdjdb$cdr3_vdjdb) & nzchar(vdjdb$cdr3_vdjdb), , drop = FALSE])
+  tcrs <- unique(tcrs[!is.na(tcrs$cdr3_tcr) & nzchar(tcrs$cdr3_tcr), , drop = FALSE])
+  if (!nrow(vdjdb) || !nrow(tcrs)) {
+    return(empty)
+  }
 
-  return(matches)
+  igsc:::.ensure_package("stringdist")
+  matches <- dplyr::bind_rows(lapply(TRAxTRB, vdjdb_tcrs_match_fun,
+    vdjdb = vdjdb, tcrs = tcrs, max_lvdist = max_lvdist,
+    lapply_fun = lapply_fun, ncores = ncores, lapply_args = dots
+  ))
 
+  if (!nrow(matches)) {
+    message("No matches found with given max_lvdist.")
+    return(empty)
+  }
+
+  if (BLOSUM62_similarity) {
+    alnscore <- get_alignment_scores(
+      x = matches$cdr3_vdjdb,
+      y = matches$cdr3_tcr,
+      return = "df",
+      make_unique = TRUE,
+      pairwiseAlignment_args = pairwiseAlignment_args
+    )
+    names(alnscore)[match(c("x", "y"), names(alnscore))] <-
+      c("cdr3_vdjdb", "cdr3_tcr")
+    matches <- dplyr::left_join(
+      matches, alnscore,
+      by = c("cdr3_vdjdb", "cdr3_tcr"), relationship = "many-to-one"
+    )
+  }
+
+  matches
 }
-
 
 #' Calculate Pairwise Alignment Scores
 #'
@@ -190,36 +211,34 @@ vdjdb_hits <- function(tcrs,
 #' alignment score by the mean of the two sequences' self-alignment scores. If
 #' `y` is `NULL`, all ordered pairs of sequences in `x` are aligned.
 #'
-#' @param x A character vector or sequence-set object containing the first set
-#'   of biological sequences. It must not be empty.
-#' @param y A character vector or sequence-set object containing the second set
-#'   of biological sequences, or `NULL`. When supplied, it must have the same
-#'   length as `x`. When `NULL`, all ordered pairs in `x` are compared.
-#' @param substitution_matrix A substitution matrix or a single character
-#'   string naming a matrix accepted by [pwalign::pairwiseAlignment()]. Defaults
-#'   to `"BLOSUM62"`.
-#' @param score_col A single, non-missing character string used as the name of
-#'   the raw-score result. When `NULL`, the substitution-matrix name is used if
-#'   available; otherwise `"score"` is used.
-#' @param normalized_col A single, non-missing character string used as the
-#'   name of the normalized-score result. When `NULL`, `"_rel"` is appended to
-#'   `score_col`.
-#' @param return Output format: `"mat"` returns a named list of matrices and
-#'   `"df"` returns a data frame. In matrix output, rows represent `x` sequences
-#'   and columns represent `y` sequences; unobserved combinations are `NA`.
-#' @param return_score One or both of `"score"` and `"normalized"`, specifying
-#'   which score types to return. Defaults to both.
-#' @param ... Additional arguments passed to [pwalign::pairwiseAlignment()],
-#'   such as `type`, `gapOpening`, and `gapExtension`. `scoreOnly` and
-#'   `substitutionMatrix` are set internally and must not be supplied.
-#' @param make_unique make x,y pairwise unique?
+#' @param x A non-empty character vector or sequence-set object. Missing and
+#'   empty sequences are not allowed.
+#' @param y A character vector or sequence-set object, or `NULL`. If supplied,
+#'   the shorter vector is recycled to the length of the longer vector, with a
+#'   warning when the longer length is not an exact multiple of the shorter.
+#' @param score_col Name of the raw-score result. If `NULL`, the substitution
+#'   matrix name is used when available; otherwise `"score"` is used.
+#' @param normalized_col Name of the normalized-score result. If `NULL`,
+#'   `"_rel"` is appended to `score_col`. Score names must be distinct,
+#'   non-empty strings and must not be `"x"` or `"y"`.
+#' @param return `"mat"` returns a named list of matrices; `"df"` returns a data
+#'   frame. Matrix rows represent `x` sequences, columns represent `y`
+#'   sequences, and unobserved combinations are `NA`.
+#' @param return_score One or both of `"score"` and `"normalized"`.
+#' @param make_unique If `TRUE`, calculate each distinct ordered sequence pair
+#'   only once, after recycling (or after expanding all pairs when `y` is `NULL`).
+#' @param pairwiseAlignment_args Named list of arguments passed to
+#'   [pwalign::pairwiseAlignment()] for both pairwise and self-alignment scores,
+#'   e.g. `substitutionMatrix`, `type`, `gapOpening`, and `gapExtension`.
+#'   The default substitution matrix is `"BLOSUM62"` if omitted. The matrix
+#'   can be a built-in name or a custom matrix. `pattern`, `subject`, and
+#'   `scoreOnly` are set internally and must not be supplied.
+#'   Built-in matrices: BLOSUM45, BLOSUM50, BLOSUM62, BLOSUM80, BLOSUM100,
+#'   PAM30, PAM40, PAM70, PAM120, PAM250.
 #'
-#' @return If `return = "df"`, a data frame containing `x`, `y`, and the
-#'   requested score columns. If `return = "mat"`, a named list containing one
-#'   matrix per requested score type. A normalized score is the pairwise score
-#'   divided by the mean of the two corresponding self-alignment scores. It is
-#'   `NA` when that mean is zero.
-#'
+#' @return A data frame with `x`, `y` and the requested score columns, or a
+#'   named list containing one matrix per requested score type. Normalized
+#'   scores are `NA` when the mean self-alignment score is zero or non-finite.
 #' @export
 #'
 #' @examples
@@ -228,266 +247,236 @@ vdjdb_hits <- function(tcrs,
 #'   y = c("CASSIRSSYEQYF", "CASSPGQGTNEQFF"),
 #'   return = "df"
 #' )
-#'
 #' get_alignment_scores(
 #'   x = c("CASSLGQETQYF", "CASSIRSSYEQYF"),
-#'   return = "mat",
 #'   return_score = "normalized",
-#'   gapOpening = 10,
-#'   gapExtension = 0.5
+#'   pairwiseAlignment_args = list(substitutionMatrix = "BLOSUM80",
+#'                                 gapOpening = 10, gapExtension = 0.5)
 #' )
+#' d <- data(package = "pwalign")$results
+#' cat(d[d[, "Title"] == "Predefined scoring matrices", "Item"])
 get_alignment_scores <- function(
     x,
     y = NULL,
-    substitution_matrix = "BLOSUM62",
-    score_col = substitution_matrix,
-    normalized_col = paste0(score_col, "_rel"),
+    score_col = NULL,
+    normalized_col = NULL,
     return = c("mat", "df"),
     return_score = c("score", "normalized"),
-    make_unique = F,
-    ...) {
-
-  igsc:::.ensure_packages(c("brathering", "pwalign"))
-
+    make_unique = FALSE,
+    pairwiseAlignment_args = list(substitutionMatrix = "BLOSUM62")) {
   return <- rlang::arg_match(return)
-  return_score <- rlang::arg_match(return_score, multiple = T)
+  return_score <- rlang::arg_match(return_score, multiple = TRUE)
+  if (!length(return_score)) {
+    rlang::abort("`return_score` must request at least one score type.")
+  }
+  if (!is.logical(make_unique) || length(make_unique) != 1L || is.na(make_unique)) {
+    rlang::abort("`make_unique` must be TRUE or FALSE.")
+  }
+  pairwiseAlignment_args <- normalize_pairwise_args(pairwiseAlignment_args)
+  score_names <- alignment_score_names(pairwiseAlignment_args, score_col, normalized_col)
+  score_col <- score_names[[1L]]
+  normalized_col <- score_names[[2L]]
 
   x <- as.character(x)
-  if (!length(x) || anyNA(x)) {
-    rlang::abort("`x` must contain at least one non-missing sequence.")
+  if (!length(x) || anyNA(x) || any(!nzchar(x))) {
+    rlang::abort("`x` must contain non-missing, non-empty sequences.")
   }
-
-  if (!is.null(y)) {
-    y <- as.character(y)
-    if (!length(y) || anyNA(y)) {
-      rlang::abort("`y` must contain at least one non-missing sequence.")
-    }
-  }
-
-  if (!is.null(y) && anyDuplicated(data.frame(x,y)) && make_unique) {
-    message("making x,y pairwise unique.")
-    z <- unique(data.frame(x,y))
-    x <- z$x
-    y <- z$y
-  }
-
-  # if (anyDuplicated(x)) {
-  #   message("making x unique.")
-  #   x <- unique(x)
-  # }
-  # if (!is.null(y) && anyDuplicated(y)) {
-  #   message("making y unique.")
-  #   y <- unique(y)
-  # }
-
-  for (arg in c("score_col", "normalized_col")) {
-    value <- get(arg)
-    if (!is.character(value) || length(value) != 1L || is.na(value) || !nzchar(value)) {
-      rlang::abort(paste0("`", arg, "` must be a single, non-empty string."))
-    }
-  }
-  if (identical(score_col, normalized_col)) {
-    rlang::abort("`score_col` and `normalized_col` must be different.")
-  }
-
   if (is.null(y)) {
+    if (make_unique) {
+      x <- unique(x)
+    }
     grid <- expand.grid(x = x, y = x, stringsAsFactors = FALSE)
     x <- grid$x
     y <- grid$y
   } else {
     y <- as.character(y)
-    if (length(x) != length(y)) {
-      rlang::abort("`x` and `y` must have the same length.")
+    if (!length(y) || anyNA(y) || any(!nzchar(y))) {
+      rlang::abort("`y` must contain non-missing, non-empty sequences.")
     }
-    if (anyNA(y)) {
-      rlang::abort("`y` must not contain missing sequences.")
+    if (length(x) != length(y)) {
+      n <- max(length(x), length(y))
+      if (n %% min(length(x), length(y)) != 0L) {
+        warning("Longer vector length is not a multiple of shorter vector length.",
+                call. = FALSE)
+      }
+      x <- rep_len(x, n)
+      y <- rep_len(y, n)
     }
   }
+  if (make_unique) {
+    pairs <- unique(data.frame(x, y, stringsAsFactors = FALSE))
+    x <- pairs$x
+    y <- pairs$y
+  }
 
-  score <- pwalign::pairwiseAlignment(
-    x,
-    y,
-    substitutionMatrix = substitution_matrix,
-    scoreOnly = TRUE,
-    ...
-  )
+  igsc:::.ensure_package("pwalign")
+  if (return == "mat") {
+    igsc:::.ensure_package("brathering")
+  }
 
-  # ref1 <- pwalign::pairwiseAlignment(
-  #   x,
-  #   x,
-  #   substitutionMatrix = substitution_matrix,
-  #   scoreOnly = TRUE,
-  #   ...)
-  #
-  # ref2 <- pwalign::pairwiseAlignment(
-  #   y,
-  #   y,
-  #   substitutionMatrix = substitution_matrix,
-  #   scoreOnly = TRUE,
-  #   ...)
-
+  # Use exactly the same settings for cross- and self-alignments.
+  align <- function(a, b) {
+    do.call(pwalign::pairwiseAlignment, c(
+      list(pattern = a, subject = b, scoreOnly = TRUE), pairwiseAlignment_args
+    ))
+  }
+  score <- align(x, y)
+  scores <- list()
+  if ("score" %in% return_score) {
+    scores[[score_col]] <- score
+  }
   if ("normalized" %in% return_score) {
-    reference_score <- (pwalign::pairwiseAlignment(
-      x,
-      x,
-      substitutionMatrix = substitution_matrix,
-      scoreOnly = TRUE,
-      ...) + pwalign::pairwiseAlignment(
-        y,
-        y,
-        substitutionMatrix = substitution_matrix,
-        scoreOnly = TRUE,
-        ...)) / 2
+    reference_score <- (align(x, x) + align(y, y)) / 2
+    normalized <- rep(NA_real_, length(score))
+    ok <- is.finite(reference_score) & reference_score != 0
+    normalized[ok] <- score[ok] / reference_score[ok]
+    scores[[normalized_col]] <- normalized
   }
 
   if (return == "df") {
-    if (length(return_score) == 2) {
-      df <- data.frame(score, score / reference_score, x, y)
-      names(df) <- c(score_col, normalized_col, "x", "y")
-    } else if (return_score == "score") {
-      df <- data.frame(score, x, y)
-      names(df) <- c(score_col, "x", "y")
-    } else if (return_score == "normalized") {
-      df <- data.frame(score / reference_score, x, y)
-      names(df) <- c(normalized_col, "x", "y")
-    }
-
-    return(df)
+    return(as.data.frame(c(scores, list(x = x, y = y)),
+                         stringsAsFactors = FALSE, check.names = FALSE))
   }
-
-  if (return == "mat") {
-    if (length(return_score) == 2) {
-      mats <- list(brathering::df_long_to_mat(data.frame(y,x,score)),
-                   brathering::df_long_to_mat(data.frame(y,x,score / reference_score)))
-    } else if (return_score == "score") {
-      mats <- list(brathering::df_long_to_mat(data.frame(y,x,score)),
-                   NULL)
-    } else if (return_score == "normalized") {
-      mats <- list(NULL,
-                   brathering::df_long_to_mat(data.frame(y,x,score / reference_score)))
-    }
-
-    names(mats) <- c(score_col, normalized_col)
-    return(mats)
-  }
-
-}
-
-vdjdb_tcrs_match_fun <- function(TRAxTRB,
-                                 vdjdb,
-                                 tcrs,
-                                 vdj_tr_col,
-                                 tcr_tr_col,
-                                 vdj_cdr3_col,
-                                 tcr_cdr3_col,
-                                 max_lvdist,
-                                 lapply_fun,
-                                 ...) {
-
-  dots <- list(...)
-  if (is.null(dots[["mc.cores"]])) {
-    dots[["mc.cores"]] <- 1
-  }
-
-  # split into chunks of 100 rows
-  tcrs <- split_min100(tcrs, n = dots[["mc.cores"]])
-  tcrs <- purrr::map(tcrs, ~split(.x[[tcr_cdr3_col]], .x[[tcr_tr_col]])[c("TRA", "TRB")])
-  tcrs <- purrr::map(tcrs, ~purrr::discard(.x, lengths(.x) == 0))
-  tcrs <- purrr::list_flatten(tcrs)
-
-  vdjdb <- split(vdjdb[[vdj_cdr3_col]], vdjdb[[vdj_tr_col]])[c("TRA", "TRB")]
-  vdjdb <- purrr::discard(vdjdb, lengths(vdjdb) == 0)
-
-  ## comparing TRA with TRA and TRB with TRB
-  matches <- purrr::map_dfr(purrr::set_names(c("TRA", "TRB")), function(TRX) {
-    tcrs <- tcrs[which(grepl(TRX, names(tcrs)))]
-    # pick TRX or its counterpart
-    vdjdb <- vdjdb[[ifelse(TRAxTRB, setdiff(c("TRA", "TRB"), TRX), TRX)]]
-
-    matches <- lapply_fun(tcrs, function(x) {
-      matches <- stringdist::stringdistmatrix(
-        a = vdjdb,
-        b = x,
-        method = "lv",
-        useNames = T,
-        nthread = getOption("sd_num_thread"))
-      userows <- which(apply(matches, 1, function(x) any(x<=max_lvdist)))
-      usecols <- which(apply(matches, 2, function(x) any(x<=max_lvdist)))
-
-      brathering::mat_to_df_long(
-        matches[userows, usecols, drop = F],
-        rownames_to = vdj_cdr3_col,
-        colnames_to = tcr_cdr3_col,
-        values_to = "lv") |>
-        dplyr::filter(lv <= max_lvdist)
-    }, ...) |>
-      dplyr::bind_rows()
-    matches[[tcr_tr_col]] <- TRX
-    matches[[vdj_tr_col]] <- ifelse(TRAxTRB, setdiff(c("TRA", "TRB"), TRX), TRX)
-    return(matches)
+  lapply(scores, function(s) {
+    brathering::df_long_to_mat(data.frame(x, y, score = s))
   })
-  rownames(matches) <- NULL
-
-  # matches <- lapply_fun(tcrs, function(x) {
-  #   #print(which(mapply(identical, tcrs, list(x))))
-  #   matches <- mapply(stringdist::stringdistmatrix,
-  #                     a = vdjdb,
-  #                     b = x,
-  #                     method = "lv",
-  #                     useNames = "strings",
-  #                     SIMPLIFY = F,
-  #                     nthread = 1)
-  #
-  #   matches <- sapply(matches, function(y) y[which(apply(y, 1, min) <= max_lvdist), which(apply(y, 2, min) <= max_lvdist), drop = F], simplify = F)
-  #   matches <- sapply(matches, reshape2::melt, simplify = F, c(vdj_cdr3_col, tcr_cdr3_col), value.name = "lv")
-  #   names(matches) <- paste(sort(unique(vdjdb[,vdj_tr_col,drop=T]), decreasing = sort_desc), sort(unique(x[,tcr_tr_col,drop=T])), sep = "_")
-  #   matches <- do.call(rbind, matches)
-  #   matches <- matches[which(matches$lv <= max_lvdist),]
-  #   if (nrow(matches) == 0) {
-  #     return(NULL)
-  #   }
-  #   matches[,vdj_tr_col] <- sapply(strsplit(sapply(strsplit(rownames(matches), "\\."), "[", 1), "_"), "[", 1)
-  #   matches[,tcr_tr_col] <- sapply(strsplit(sapply(strsplit(rownames(matches), "\\."), "[", 1), "_"), "[", 2)
-  #   rownames(matches) <- NULL
-  #   return(matches)
-  # }, ...)
-  #
-  # matches <- do.call(rbind, matches)
-  # rownames(matches) <- NULL
-
-  return(matches)
 }
 
-prop_TRA_TRB <- function(df, minrow = 100) {
-  rows <- min(minrow, nrow(df))
-  sapply(df, function(col) mean(toupper(col[1:rows]) %in% c("TRA", "TRB"), na.rm = TRUE))
-}
-
-
-prop_CDR3_start <- function(df, minrow = 100) {
-  CDR3_start <- readRDS(system.file("extdata", "cdr3starts.rds", package = "igsc"))
-  rows <- min(minrow, nrow(df))
-
-  charcols <- which(unlist(lapply(df, is.character)))
-  candidatecols <- which(unlist(lapply(df[,charcols], function(x) mean(nchar(x))))>9)
-  candidatecols2 <- intersect(candidatecols, charcols)
-  if (!length(candidatecols2)) {
-    stop("CDR3 column could not be guessed.")
+normalize_pairwise_args <- function(args) {
+  if (!is.list(args) || (length(args) &&
+      (is.null(names(args)) || anyNA(names(args)) || any(!nzchar(names(args))) ||
+       anyDuplicated(names(args))))) {
+    rlang::abort("`pairwiseAlignment_args` must be a named list with unique names.")
   }
-  sapply(df[,candidatecols2,drop = F],
-         function(col) mean(grepl(paste(paste0("^", names(CDR3_start)), collapse = "|"), col, ignore.case = T), na.rm = T))
+  if (any(names(args) %in% c("pattern", "subject", "scoreOnly"))) {
+    rlang::abort("`pattern`, `subject`, and `scoreOnly` are set internally.")
+  }
+  if (!"substitutionMatrix" %in% names(args)) {
+    args$substitutionMatrix <- "BLOSUM62"
+  }
+  args
+}
+
+alignment_score_names <- function(args, score_col = NULL, normalized_col = NULL) {
+  if (is.null(score_col)) {
+    substitution_matrix <- args[["substitutionMatrix"]]
+    score_col <- if (rlang::is_string(substitution_matrix)) substitution_matrix else "score"
+  }
+  if (is.null(normalized_col)) {
+    normalized_col <- paste0(score_col, "_rel")
+  }
+  for (arg in c("score_col", "normalized_col")) {
+    value <- get(arg)
+    if (!rlang::is_string(value) || !nzchar(value)) {
+      rlang::abort(paste0("`", arg, "` must be a single, non-empty string."))
+    }
+  }
+  if (score_col == normalized_col) {
+    rlang::abort("`score_col` and `normalized_col` must be different.")
+  }
+  if (any(c(score_col, normalized_col) %in% c("x", "y"))) {
+    rlang::abort("`score_col` and `normalized_col` must not be 'x' or 'y'.")
+  }
+  c(score_col, normalized_col)
+}
+
+empty_vdjdb_matches <- function() {
+  tibble::tibble(cdr3_vdjdb = character(), cdr3_tcr = character(),
+                 lv = numeric(), chain_tcr = character(), chain_vdjdb = character())
+}
+
+vdjdb_tcrs_match_fun <- function(TRAxTRB, vdjdb, tcrs, max_lvdist,
+                                lapply_fun, ncores, lapply_args) {
+  chunks <- split_min100(tcrs, n = ncores)
+  chains <- c("TRA", "TRB")
+  matches <- lapply(chains, function(chain_tcr) {
+    chain_vdjdb <- if (TRAxTRB) setdiff(chains, chain_tcr) else chain_tcr
+    refs <- vdjdb$cdr3_vdjdb[vdjdb$chain_vdjdb == chain_vdjdb]
+    queries <- lapply(chunks, function(chunk) {
+      chunk$cdr3_tcr[chunk$chain_tcr == chain_tcr]
+    })
+    queries <- queries[lengths(queries) > 0L]
+    if (!length(refs) || !length(queries)) {
+      return(empty_vdjdb_matches())
+    }
+
+    search_chunk <- function(x) {
+      distances <- stringdist::stringdistmatrix(
+        a = refs, b = x, method = "lv", useNames = FALSE,
+        nthread = getOption("sd_num_thread", 1L)
+      )
+      idx <- which(distances <= max_lvdist, arr.ind = TRUE)
+      tibble::tibble(
+        cdr3_vdjdb = refs[idx[, 1L]],
+        cdr3_tcr = x[idx[, 2L]],
+        lv = distances[idx],
+        chain_tcr = rep(chain_tcr, nrow(idx)),
+        chain_vdjdb = rep(chain_vdjdb, nrow(idx))
+      )
+    }
+    dplyr::bind_rows(do.call(lapply_fun, c(list(queries, search_chunk), lapply_args)))
+  })
+  dplyr::bind_rows(matches)
+}
+
+check_vdjdb_columns <- function(df, chain_col, cdr3_col, label) {
+  for (col in list(chain_col, cdr3_col)) {
+    if (!rlang::is_string(col) || sum(names(df) == col) != 1L) {
+      stop("Chain and CDR3 columns in ", label, " must each name one existing column.")
+    }
+    if (!is.character(df[[col]]) && !is.factor(df[[col]])) {
+      stop("Column '", col, "' in ", label, " must be character or factor.")
+    }
+  }
+  if (chain_col == cdr3_col) {
+    stop("Chain and CDR3 columns in ", label, " must be different.")
+  }
+}
+
+guess_vdjdb_col <- function(props, arg) {
+  props <- props[is.finite(props) & props > 0]
+  if (!length(props)) {
+    stop("Could not guess `", arg, "`; specify it explicitly.")
+  }
+  best <- names(props)[props == max(props)]
+  if (length(best) != 1L) {
+    stop("Ambiguous column for `", arg, "`: ", paste(best, collapse = ", "),
+         ". Specify it explicitly.")
+  }
+  best
+}
+
+prop_TRA_TRB <- function(df, minrow = 100L) {
+  df <- utils::head(df, minrow)
+  vapply(df, function(col) {
+    if (!is.character(col) && !is.factor(col)) return(0)
+    mean(toupper(col) %in% c("TRA", "TRB"))
+  }, numeric(1))
+}
+
+prop_CDR3_start <- function(df, minrow = 100L) {
+  CDR3_start <- readRDS(system.file("extdata", "cdr3starts.rds", package = "igsc"))
+  df <- utils::head(df, minrow)
+  charcols <- vapply(df, function(x) is.character(x) || is.factor(x), logical(1))
+  df <- lapply(df[charcols], as.character)
+  candidatecols <- vapply(df, function(x) mean(nchar(x), na.rm = TRUE) > 9, logical(1))
+  df <- df[which(candidatecols)]
+  pattern <- paste0("^(", paste(names(CDR3_start), collapse = "|"), ")")
+  vapply(df, function(col) {
+    col <- col[!is.na(col)]
+    mean(grepl(pattern, col, ignore.case = TRUE))
+  }, numeric(1))
 }
 
 split_min100 <- function(df, n) {
-
-  # tcrs_split <- split(tcrs, ceiling(1:nrow(tcrs)/100))
-  total <- nrow(df)
-
-  if (total / n < 100) {
-    n <- floor(total / 100)
+  if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1 || n != floor(n)) {
+    stop("`n` must be a positive whole number.")
   }
-
-  groups <- ceiling(seq_along(1:total) / (total / n))
-
-  return(split(df, groups))
+  total <- nrow(df)
+  if (!total) {
+    return(list())
+  }
+  n <- max(1, min(n, floor(total / 100)))
+  groups <- ceiling(seq_len(total) * n / total)
+  split(df, groups)
 }
