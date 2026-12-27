@@ -15,7 +15,7 @@
 #' @param n_reads_sample how many sampled reads to plot
 #' @param gene_name used to filter from the gtf_file
 #' @param feature used to filter from the gtf_file
-#' @param ... arguments to igsc::algnmt_plot
+#' @param ... arguments to igsc::aln_plot
 #'
 #' @return a list with a ggplot and intermediate results
 #' @export
@@ -62,8 +62,8 @@ plot_sc_reads <- function(gtf_file,
     stop("seqname not found in genome file.")
   }
   refseq <- read_fasta(genome_file,
-                       start_line = seq_bounds[which(seq_bounds$name == seqname), "start_line"],
-                       end_line = seq_bounds[which(seq_bounds$name == seqname), "end_line"])
+                       start_line = seq_bounds[which(seq_bounds$seqname == seqname), "start_line"],
+                       end_line = seq_bounds[which(seq_bounds$seqname == seqname), "end_line"])
 
   refseq_range <- GenomicRanges::GRanges(
     seqnames = seqname,
@@ -89,8 +89,8 @@ plot_sc_reads <- function(gtf_file,
                           position = gene_info$start[1]:gene_info$end[1],
                           seq.name = gene_name)
   algnmt_df <- dplyr::bind_rows(algnmt_df, pattern_df)
-  #algnmt_df <- dplyr::filter(algnmt_df, dplyr::between(position, min(reads_sub$pos)-20, min(reads_sub$pos)+200))
-  plot <- algnmt_plot(algnmt = algnmt_df, algnmt_type = "NT", ref = gene_name, subject_name = gene_name, ...)
+
+  plot <- aln_plot(aln = algnmt_df, aln_type = "NT", ref = gene_name, subject_name = gene_name, ...)
 
   return(list(plot = plot, algnmt_df = algnmt_df, reads = reads, gene_info = gene_info, gene_refseq = gene_refseq))
 }

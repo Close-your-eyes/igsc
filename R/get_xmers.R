@@ -12,6 +12,7 @@
 #' @param include_incomplete Logical. If `TRUE`, include trailing subsequences
 #'   shorter than `x`. If `FALSE`, only complete x-mers are returned.
 #'   Defaults to `FALSE`.
+#' @param count return count of xmer species
 #'
 #' @return A character vector containing the substrings in order of their
 #'   starting positions. The result is empty if the processed string is
@@ -28,7 +29,7 @@
 #' get_xmers("ACGTACGT", x = 4L, overlap = 2L)
 #' get_xmers("ACGUACGU", x = 4L, overlap = 2L, include_incomplete = TRUE)
 #' get_xmers(sequence = "a-b.c!", x = 3L, overlap = 1L)
-#'
+#' get_xmers("ACGTACGT", x = 4L, overlap = 2L, count = T)
 #' @export
 get_xmers <- function(
     sequence,
@@ -71,12 +72,8 @@ get_xmers <- function(
   sequence <- gsub("\\s+", "", sequence)
   sequence_length <- nchar(sequence)
 
-  if (sequence_length == 0L) {
-    return(character(0))
-  }
-
-  if (!include_incomplete && sequence_length < x) {
-    return(character(0))
+  if (sequence_length == 0L || (!include_incomplete && sequence_length < x)) {
+    return(if (count) integer(0) else character(0))
   }
 
   step <- x - overlap

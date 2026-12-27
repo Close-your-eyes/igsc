@@ -54,7 +54,7 @@
 #'   [pwalign::pairwiseAlignment()]. `subject`, `pattern`, and `type` are
 #'   supplied by `pwalign_multi()`.
 #' @param aln_plot_args Named list of additional arguments passed to
-#'   `algnmt_plot()` when creating the plot.
+#'   `aln_plot()` when creating the plot.
 #' @param order_subject_ranges Logical; order the returned `subject_ranges` list
 #'   by increasing start position. This does not control plot order; use
 #'   `order_patterns` for that.
@@ -99,7 +99,6 @@
 #'   patterns = patterns,
 #'   order_patterns = TRUE,
 #'   compare_seq_df_wide_args = list(
-#'     seq_original = NULL,
 #'     match_symbol = ".",
 #'     change_nonref = TRUE,
 #'     nonref_mismatch_as = "base",

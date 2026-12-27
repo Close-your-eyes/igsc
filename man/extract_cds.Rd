@@ -11,7 +11,8 @@ extract_cds(
   cds_end = NULL,
   translate = FALSE,
   no.init.codon = TRUE,
-  if.fuzzy.codon = "X"
+  if.fuzzy.codon = "X",
+  missing_exons = c("strict", "first", "leading")
 )
 }
 \arguments{
@@ -38,6 +39,20 @@ because the extracted sequence is an internal CDS fragment.}
 
 \item{if.fuzzy.codon}{Controls how \code{\link[Biostrings:translate]{Biostrings::translate()}} handles fuzzy
 codons. The default, \code{"X"}, translates fuzzy codons to \code{"X"}.}
+
+\item{missing_exons}{A character string specifying how missing requested
+exons are handled when \code{translate = FALSE}:
+\describe{
+\item{\code{"strict"}}{Return \code{NA} if any requested exon is missing
+(default).}
+\item{\code{"first"}}{Return \code{NA} if the first requested exon is missing;
+otherwise concatenate all available requested exons.}
+\item{\code{"leading"}}{Concatenate consecutive available requested exons
+up to the first missing exon. Return \code{NA} if the first requested
+exon is missing.}
+}
+Exon order is determined by the order supplied in \code{exons}.
+Ignored when \code{translate = TRUE} or \code{exons = NULL}.}
 }
 \value{
 A character vector containing one nucleotide or amino-acid sequence
@@ -56,10 +71,14 @@ a frame ending in a terminal stop codon is preferred; otherwise, the longest
 translation is selected. Ties are resolved using the smallest nucleotide
 offset and generate a warning.
 
-When \code{exons} is supplied, a row returns \code{NA} if one or more of the requested
-exon columns or coordinates is missing. Missing trailing exon annotations
-are otherwise allowed. However, a missing exon from Exon2 through the
-highest available exon is treated as an internal gap and produces an error.
+When \code{exons} is supplied and \code{translate = FALSE}, missing requested
+exons are handled according to \code{missing_exons}. When \code{translate = TRUE},
+a row returns \code{NA} if any explicitly requested exon column or coordinate
+is missing.
+
+When \code{exons = NULL}, missing trailing exon annotations are allowed.
+However, a missing exon from Exon2 through the highest available exon
+is treated as an internal gap and produces an error.
 }
 \examples{
 alleles <- data.frame(
@@ -75,5 +94,4 @@ extract_cds(
   translate = TRUE,
   no.init.codon = FALSE
 )
-
 }

@@ -6,7 +6,8 @@
   "Rsamtools",
   "biomaRt",
   "pwalign",
-  "S4Vectors"
+  "S4Vectors",
+  "BiocGenerics"
 )
 
 .igsc_pak_packages <- c(

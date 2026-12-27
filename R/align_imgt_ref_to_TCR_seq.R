@@ -83,7 +83,7 @@ align_imgt_ref_to_TCR_seq <- function(chain,
                                          seq_col = "seq",
                                          name_col = "seq.name")
 
-      p1 <- algnmt_plot(al_df) + ggplot2::ggtitle(paste(paste0(unique(cl_long[intersect(which(cl_long$chain == chain), which(cl_long[,names(TCR)] == TCR)), names(TCR)]), "_", v, "_", j), collapse = ", "))
+      p1 <- aln_plot(al_df) + ggplot2::ggtitle(paste(paste0(unique(cl_long[intersect(which(cl_long$chain == chain), which(cl_long[,names(TCR)] == TCR)), names(TCR)]), "_", v, "_", j), collapse = ", "))
       cs <- consecutive_distinct_seq(consensus_seq, seq_type = "NT")
       p1 <- p1 + ggplot2::geom_vline(xintercept = cs[["limits"]], linetype = "dashed")
       cs <- cs[["seq"]]
@@ -148,9 +148,9 @@ align_imgt_ref_to_TCR_seq <- function(chain,
     j <- strsplit(x, ",")[[1]][2]
 
     pwalign_multi(subject = Biostrings::DNAStringSet(cs[x]),
-                                           patterns = Biostrings::DNAStringSet(c(imgt_v_allele_seq[v],imgt_j_allele_seq[j], C.allele.seq)),
-                                           type = type,
-                                           algnmt_plot_args = list(add_length_suffix = T, subject.lim.lines = T, subject_name = names(cs[x])))
+                  patterns = Biostrings::DNAStringSet(c(imgt_v_allele_seq[v],imgt_j_allele_seq[j], C.allele.seq)),
+                  type = type,
+                  aln_plot_args = list(add_length_suffix = T, subject_lim_lines = T, subject_name = names(cs[x])))
   })
   names(p2) <- pairs
 
@@ -159,13 +159,13 @@ align_imgt_ref_to_TCR_seq <- function(chain,
     j <- strsplit(x, ",")[[1]][2]
 
     pwalign_multi(subject = Biostrings::DNAStringSet(cs[x]),
-                                           patterns = Biostrings::DNAStringSet(c(imgt_v_allele_seq[v],imgt_j_allele_seq[j])),
-                                           type = type,
-                                           algnmt_plot_args = list(add_length_suffix = T, subject.lim.lines = T, subject_name = names(cs[x])))
+                  patterns = Biostrings::DNAStringSet(c(imgt_v_allele_seq[v],imgt_j_allele_seq[j])),
+                  type = type,
+                  aln_plot_args = list(add_length_suffix = T, subject_lim_lines = T, subject_name = names(cs[x])))
   })
   names(p3) <- pairs
 
-  TCR.seq <- unlist(lapply(pairs, function (x) stringr::str_sub(cs[x], start = p3[[x]][["min.max.subject.position"]][1], end = p3[[x]][["min.max.subject.position"]][2])))
+  TCR.seq <- unlist(lapply(pairs, function (x) stringr::str_sub(cs[x], start = p3[[x]][["subject_limits"]][1], end = p3[[x]][["subject_limits"]][2])))
   names(TCR.seq) <- paste0(TCR, "_", chain, "_", pairs)
 
   return(list("consensus.alingments" = p1, "consensus.seqs.uncut" = cs, "VJC.alignments" = p2, "VJ.alignments" = p3, "V.to.J.TCR.seqs" = TCR.seq))

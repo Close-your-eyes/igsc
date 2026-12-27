@@ -10,21 +10,27 @@ concat_10X_fastq_commands(fastq_files, save_path = "concatfastq")
 \item{fastq_files}{Character vector of paths named like
 \code{sample_S1_L001_R1_001.fastq.gz}.}
 
-\item{save_path}{Parent directory for sample-specific output directories.}
+\item{save_path}{Directory in which all concatenated FASTQ files will be
+written.}
 }
 \value{
-An unnamed character vector with one shell-quoted \code{cat} command
-per sample and read type. Empty input returns \code{character(0)}.
+An unnamed character vector with one shell-quoted, guarded \code{cat}
+command per sample and read type. Empty input returns \code{character(0)}.
 }
 \description{
 Groups lane-split FASTQ paths by sample prefix and read type, using the
-same output naming scheme as \code{\link[=concat_10X_fastq]{concat_10X_fastq()}}. Within each group,
-inputs are ordered by sample number, lane, chunk, and path.
+same output filename format as \code{\link[=concat_10X_fastq]{concat_10X_fastq()}}. Within each group,
+inputs are ordered by sample number, lane, chunk, and path. Output paths
+use the format \verb{save_path/<sample>_S1_L001_<read_type>_001.fastq.gz},
+without sample-specific subdirectories.
 }
 \details{
 Paths need not exist locally. This function only returns POSIX shell
-commands; it does not execute them or create directories. Create the
-sample-specific output directories before running the commands.
+commands; it does not execute them or create directories. Create
+\code{save_path} before running the commands. Equivalent input and output
+paths are rejected when the commands are constructed. The commands also
+check file identity (including symbolic and hard links) before redirecting
+output, using a shell that supports \code{test -ef} (e.g. bash or dash).
 }
 \examples{
 concat_10X_fastq_commands(c(

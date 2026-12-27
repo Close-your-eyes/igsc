@@ -26,8 +26,7 @@ compare_seq_df_wide(
 \arguments{
 \item{df}{data frame}
 
-\item{ref}{reference or subject to compare non-ref or patterns to
-(col name); can be guessed if NULL}
+\item{ref}{col name of reference to compare non-ref to; can be guessed if NULL}
 
 \item{non_ref}{non-ref or pattern col names; can be guessed if NULL}
 
@@ -62,5 +61,5 @@ position? intended to make subsequent plot tighter.}
 data frame
 }
 \description{
-Prepare for plotting with algmnt_plot.
+Prepare for plotting with aln_plot function.
 }

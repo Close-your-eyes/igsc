@@ -136,12 +136,13 @@ read_fasta <- function(file,
 
 
   # zip and gz files are handled well but .tar.gz not. there is a problem with connection size then
+  # keep skip_empty_rows = F in case physical start_line and end_line are supplied which include empty lines
   lines <- tryCatch(
     expr = {
       vroom::vroom_lines(file = file,
                          skip = start_line - 1,
                          n_max = end_line - start_line + 1,
-                         skip_empty_rows = T,
+                         skip_empty_rows = F,
                          progress = progress)
     },
     error = function(err) {
@@ -158,11 +159,13 @@ read_fasta <- function(file,
       lines <- vroom::vroom_lines(file = out,
                                   skip = start_line - 1,
                                   n_max = end_line - start_line + 1,
-                                  skip_empty_rows = T,
+                                  skip_empty_rows = F,
                                   progress = progress)
       return(lines)
     }
   )
+
+  lines <- lines[nzchar(trimws(lines))] # lines <- lines[which(lines != "")]
 
   if (trimws) {
     #lines <- stringi::stri_trim_both(lines)
@@ -175,9 +178,9 @@ read_fasta <- function(file,
     rm_inds <- unique(unlist(purrr::map(comment_indicator, function(x) {
       which(stringi::stri_startswith_fixed(pattern = x, from = 1, str = lines))
     })))
-    if (length(rm_inds) > 0) {
+    if (length(rm_inds)) {
       message(length(rm_inds), " comment lines removed")
-      lines <- lines[!which(seq_along(lines) %in% rm_inds)]
+      lines <- lines[which(!seq_along(lines) %in% rm_inds)]
     }
   }
 
@@ -187,14 +190,20 @@ read_fasta <- function(file,
 
   if (!length(ind)) {
     message("fasta-formated sequences (names starting with '>') not found. Using the file name.")
-    lines <- c(lines, paste0(">", gsub(paste0("\\.", tools::file_ext(file), "$"), "", basename(file))))
+    lines <- c(paste0(">", gsub(paste0("\\.", tools::file_ext(file), "$"), "", basename(file))), lines)
     ind <- c(1, ind+1)
   }
+
   # if length(ind) was 0 above, now there is at least ind = 1
   if (!1 %in% ind) {
     # this elegantly removes leading comment lines
     message("first row should be a sequence name. removing all lines before first fasta name.")
     lines <- lines[-c(1:(ind[1]-1))]
+    ind <- ind - (ind[1]-1)
+  }
+
+  if (anyDuplicated(lines[ind])) {
+    stop("duplicated seqnames detected which are not allowed.")
   }
 
   # this is done to compensate linebreaks in sequences
@@ -205,19 +214,21 @@ read_fasta <- function(file,
 
   if (concat) {
     lines <- purrr::map_chr(brathering::seq2(start, end), ~stringi::stri_paste(lines[.x], collapse = ""))
+    if (!is.null(range)) {
+      lines <- stringi::stri_sub(str = lines, from = min(range), to = max(range))
+    }
+    names(lines) <- gsub("^>", "", seqnames)
   } else {
     lines <- split(lines, rep(seqnames, end-start+2))
+    lines <- purrr::map(lines, ~.x[-1])
+    lines <- lines[seqnames]
+    names(lines) <- gsub("^>", "", names(lines))
   }
 
-  if (!is.null(range)) {
-    lines <- stringi::stri_sub(str = lines, from = min(range), to = max(range))
-  }
 
-  names(lines) <- gsub("^>", "", seqnames)
   if (make_names) {
     names(lines) <- do.call(make_names_fun, args = c(list(string = names(lines)), make_names_args))
   }
   return(lines)
 }
 
-#test <- read_fasta("/Users/chris/Documents/2024_igsc_testing/refdata-gex-GRCh38-2020-A/genome.fa.gz")#, start_line = 1, end_line = 4149276+20)

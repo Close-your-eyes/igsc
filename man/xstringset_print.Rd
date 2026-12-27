@@ -55,9 +55,8 @@ xstringset_print(msaln)
 xstringset_print(msaln, call_compare_seq_df_wide = T,
                  ref = "GZMB", print_pos_end = T)
 # run compare_seq_df_wide  yourself
-df <- igsc:::xstringset_to_df(msaln)
+df <- igsc:::xstringset_to_df(msaln, format = "wide")
 msalndf <- compare_seq_df_wide(df, ref = "GZMB",
-                               seq_original = NULL,
                                change_nonref = T)
 msalnx <- df_to_xstringset(msalndf)
 # print

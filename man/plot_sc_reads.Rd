@@ -32,7 +32,7 @@ to igsc::read_fasta; used to filter the gtf_file}
 
 \item{n_reads_sample}{how many sampled reads to plot}
 
-\item{...}{arguments to igsc::algnmt_plot}
+\item{...}{arguments to igsc::aln_plot}
 }
 \value{
 a list with a ggplot and intermediate results

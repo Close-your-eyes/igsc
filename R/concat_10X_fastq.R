@@ -466,19 +466,25 @@ concat_10X_fastq <- function(
 #' Build concatenation commands from 10x FASTQ paths
 #'
 #' Groups lane-split FASTQ paths by sample prefix and read type, using the
-#' same output naming scheme as [concat_10X_fastq()]. Within each group,
-#' inputs are ordered by sample number, lane, chunk, and path.
+#' same output filename format as [concat_10X_fastq()]. Within each group,
+#' inputs are ordered by sample number, lane, chunk, and path. Output paths
+#' use the format `save_path/<sample>_S1_L001_<read_type>_001.fastq.gz`,
+#' without sample-specific subdirectories.
 #'
 #' Paths need not exist locally. This function only returns POSIX shell
-#' commands; it does not execute them or create directories. Create the
-#' sample-specific output directories before running the commands.
+#' commands; it does not execute them or create directories. Create
+#' `save_path` before running the commands. Equivalent input and output
+#' paths are rejected when the commands are constructed. The commands also
+#' check file identity (including symbolic and hard links) before redirecting
+#' output, using a shell that supports `test -ef` (e.g. bash or dash).
 #'
 #' @param fastq_files Character vector of paths named like
 #'   `sample_S1_L001_R1_001.fastq.gz`.
-#' @param save_path Parent directory for sample-specific output directories.
+#' @param save_path Directory in which all concatenated FASTQ files will be
+#'   written.
 #'
-#' @return An unnamed character vector with one shell-quoted `cat` command
-#'   per sample and read type. Empty input returns `character(0)`.
+#' @return An unnamed character vector with one shell-quoted, guarded `cat`
+#'   command per sample and read type. Empty input returns `character(0)`.
 #' @export
 #' @examples
 #' concat_10X_fastq_commands(c(
@@ -536,6 +542,28 @@ concat_10X_fastq_commands <- function(fastq_files, save_path = "concatfastq") {
   group_start <- !duplicated(metadata[c("sample", "type")])
   groups <- split(seq_len(nrow(metadata)), cumsum(group_start))
 
+  # Lexically normalize POSIX paths even when they exist only on a remote host.
+  # Keep the original paths for command execution and shell quoting.
+  normalize_command_path <- function(path) {
+    absolute <- startsWith(path, "/")
+    parts <- strsplit(path, "/", fixed = TRUE)[[1L]]
+    retained <- character(0)
+    for (part in parts) {
+      if (!nzchar(part) || part == ".") next
+      if (part == ".." && length(retained) &&
+          retained[[length(retained)]] != "..") {
+        retained <- retained[-length(retained)]
+      } else if (part != ".." || !absolute) {
+        retained <- c(retained, part)
+      }
+    }
+    paste0(if (absolute) "/" else "", paste(retained, collapse = "/"))
+  }
+  input_keys <- vapply(metadata$input, normalize_command_path, character(1))
+  # Local real paths also catch symbolic links and relative/absolute aliases.
+  local_inputs <- metadata$input[file.exists(metadata$input)]
+  local_input_keys <- normalizePath(local_inputs, winslash = "/", mustWork = FALSE)
+
   unname(vapply(groups, function(index) {
     group <- metadata[index, , drop = FALSE]
     sample <- group$sample[1L]
@@ -543,12 +571,29 @@ concat_10X_fastq_commands <- function(fastq_files, save_path = "concatfastq") {
       save_path, # sample,
       sprintf("%s_S1_L001_%s_001.fastq.gz", sample, group$type[1L])
     )
-    if (output %in% group$input) {
-      stop("An output file would overwrite one of its own input files: ",
+    if (normalize_command_path(output) %in% input_keys ||
+        (file.exists(output) && normalizePath(output, winslash = "/",
+                                              mustWork = FALSE) %in% local_input_keys)) {
+      stop("An output file would overwrite an input file: ",
            output, call. = FALSE)
     }
-    paste("cat --", paste(shQuote(group$input, type = "sh"), collapse = " "),
-          ">", shQuote(output, type = "sh"))
+
+    # The destination host may have aliases (including hard links) that cannot
+    # be resolved here. Check file identity there, before opening the output.
+    # Use a subshell so failure does not exit the caller's shell. Fail closed
+    # if its test command reports an error instead of a true/false result.
+    paste0(
+      "( output=", shQuote(output, type = "sh"),
+      "; set -- ", paste(shQuote(group$input, type = "sh"), collapse = " "),
+      "; for input in ",
+      paste(shQuote(metadata$input, type = "sh"), collapse = " "),
+      "; do ",
+      'if [ "$input" -ef "$output" ]; then ',
+      'printf "%s\\n" "An output file would overwrite an input file: $output" >&2; exit 1; ',
+      'elif [ "$?" -ne 1 ]; then ',
+      'printf "%s\\n" "Unable to verify FASTQ input/output file identity." >&2; exit 1; ',
+      'fi; done; cat -- "$@" > "$output" )'
+    )
   }, character(1)))
 }
 

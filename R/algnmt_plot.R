@@ -755,13 +755,10 @@ compare_pattern_to_ref <- function(aln,
     }
     if (aln_type == "AA") {
       seq_original <- "seq_original"
-      # The comparison routine mutates its sequence vector in C++.
-      aln[[seq_original]] <- aln[[seq_col]][seq_len(nrow(aln))]
     } else {
       seq_original <- NULL
     }
 
-    aln[[seq_col]] <- aln[[seq_col]][seq_len(nrow(aln))]
     aln <- compare_seq_df_long(df = aln,
                                ref = ref,
                                pos_col = pos_col,

@@ -50,7 +50,7 @@
 #'
 #' # Restore sequenced orientation and write compressed FASTQ
 #' outfile <- tempfile(fileext = ".fastq.gz")
-#' write_reads_fastq(reads, outfile, revcomp = TRUE)
+#' write_fastq(reads, outfile, revcomp = TRUE)
 #'
 #' exported <- Biostrings::readDNAStringSet(
 #'   outfile,
@@ -64,7 +64,7 @@
 #'
 #' # Write sequences and qualities without changing their orientation
 #' outfile <- tempfile(fileext = ".fastq")
-#' write_reads_fastq(reads, outfile, revcomp = FALSE)
+#' write_fastq(reads, outfile, revcomp = FALSE)
 #' unlink(outfile)
 #'
 #' \dontrun{
@@ -78,7 +78,7 @@
 #' )
 #'
 #' # No additional reverse-complementing is needed
-#' write_reads_fastq(reads, "sample.fastq.gz", revcomp = FALSE)
+#' write_fastq(reads, "sample.fastq.gz", revcomp = FALSE)
 #' }
 #' @export
 write_fastq <- function(reads = NULL,

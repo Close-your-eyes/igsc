@@ -1,19 +1,27 @@
 #' Compare sequences to reference in a long data frame format
 #'
-#' @param df data frame in long format
+#' @param df Data frame in long format. When comparing sequences, one row
+#'   per sequence name and position is required. Identical duplicate rows are
+#'   removed; conflicting rows are rejected.
 #' @param ref reference name (in name_col), e.g. the alignment subject
 #' @param pos_col name of position column
 #' @param seq_col name of sequence column
 #' @param name_col name of sequence name column
-#' @param seq_original keep original seq_col in this column to be appended
+#' @param seq_original Column in which to preserve the input sequence values.
+#'   Use `NULL` to omit this column. The name must differ from the position,
+#'   sequence, and sequence-name columns.
 #' @param match_symbol symbol for matching positions
 #' @param mismatch_symbol symbol for mismatching positions
-#' @param change_nonref change non reference sequences
+#' @param change_nonref Replace matching and (optionally) mismatching
+#'   non-reference bases.
 #' @param nonref_mismatch_as replacement for nonref mismatches
-#' @param change_ref change reference sequences
+#' @param change_ref Replace a reference base with the match symbol when all
+#'   non-missing non-reference bases at that position match. Reference bases
+#'   without any observed non-reference base are unchanged.
 #' @param ref_mismatch_as replacement for ref mismatches
-#' @param insertion_as replacement for insertions: base or any symbol
-#' @param keep_gaps do not replace matching gaps, but keep "-"?
+#' @param insertion_as Replacement for a non-gap base opposite a gap in the
+#'   other sequence(s), or `"base"` to use ordinary comparison rules.
+#' @param keep_gaps Keep gap characters (`-`) when replacing bases?
 #' may be required for when xstringset_print is used subsequently and ref is
 #' defined in function call (correct counting of gaps for correct position
 #' labels)
@@ -56,40 +64,39 @@ compare_seq_df_long <- function(df,
                                 seq_original = "seq_original",
                                 match_symbol = ".",
                                 mismatch_symbol = "x",
-                                change_nonref = F,
+                                change_nonref = FALSE,
                                 nonref_mismatch_as = c("base", "mismatch_symbol"),
-                                change_ref = F,
+                                change_ref = FALSE,
                                 ref_mismatch_as = c("base", "mismatch_symbol"),
                                 insertion_as = "base",
-                                keep_gaps = T) {
+                                keep_gaps = TRUE) {
 
-  igsc:::.ensure_package("brathering")
-
-  # insertion_as can be base or any other character, like "x"
-
-  warning("change_nonref and change_ref not functioning currently.")
   nonref_mismatch_as <- rlang::arg_match(nonref_mismatch_as)
   ref_mismatch_as <- rlang::arg_match(ref_mismatch_as)
-  #insertion_as <- rlang::arg_match(insertion_as)
+
+  if (!is.null(seq_original)) {
+    if (!is.character(seq_original) || length(seq_original) != 1L ||
+        is.na(seq_original) || !nzchar(seq_original) ||
+        seq_original %in% c(pos_col, seq_col, name_col)) {
+      stop("seq_original must be NULL or a distinct output column name.",
+           call. = FALSE)
+    }
+    if (!seq_col %in% names(df)) {
+      stop(seq_col, " not found in df.")
+    }
+  }
 
   if (!change_nonref && !change_ref) {
     if (!is.null(seq_original)) {
-      if (!seq_col %in% names(df)) {
-        stop(seq_col, " not found in df.")
-      }
       df[[seq_original]] <- df[[seq_col]]
     }
     return(df)
   }
 
-  if (!seq_col %in% names(df)) {
-    stop(seq_col, " not found in df.")
-  }
-  if (!pos_col %in% names(df)) {
-    stop(pos_col, " not found in df.")
-  }
-  if (!name_col %in% names(df)) {
-    stop(name_col, " not found in df.")
+  for (col in c(seq_col, pos_col, name_col)) {
+    if (!col %in% names(df)) {
+      stop(col, " not found in df.")
+    }
   }
 
   if (is.null(ref)) {
@@ -100,88 +107,40 @@ compare_seq_df_long <- function(df,
       shape = "long"
     )
   }
-  if (!ref %in% df[[name_col]]) {
-    stop(ref, " not in ",  name_col, " column of df.")
+  if (!is.character(ref) || length(ref) != 1L || is.na(ref) ||
+      !ref %in% df[[name_col]]) {
+    stop("ref must identify one sequence in the ", name_col, " column of df.",
+         call. = FALSE)
   }
 
-
-
-  name_order <- levels(df[,name_col,drop=T])
-  if (is.null(name_order)) {
-    name_order <- unique(df[,name_col,drop=T])
-  }
-  non_ref <- name_order[which(name_order != ref)]
-
-  # this check must be extended and making distinct must be more robust: e.g. select
-  # !!rlang::sym(pos_col), !!rlang::sym(seq_col), !!rlang::sym(name_col) for making distinct
-
-
-  idx <- which(names(df) %in% c(pos_col, name_col))
-  igsc:::.ensure_package("collapse")
-  check_dups <- collapse::fcount(collapse::fselect(df, idx))
-  check_dups <- check_dups[check_dups$N > 1L, ]
-
-  # check_dups <- df |>
-  #   dplyr::count(
-  #     !!rlang::sym(pos_col),
-  #     !!rlang::sym(name_col),
-  #     name = "n") |>
-  #   dplyr::filter(n > 1L)
-
-  if (nrow(check_dups) > 1) {
-    message("Found duplicate rows in df. Will use dplyr::distict to fix this but you should check your data frame.")
+  if (anyDuplicated(df[c(pos_col, name_col)])) {
     df <- dplyr::distinct(df)
+    if (anyDuplicated(df[c(pos_col, name_col)])) {
+      stop("Multiple different rows have the same sequence name and position.",
+           call. = FALSE)
+    }
+    message("Removed duplicate rows from df.")
   }
 
-  df <- igsc:::compare_nonref_cpp(df = df,
-                                  ref = ref,
-                                  pos_col = pos_col,
-                                  seq_col = seq_col,
-                                  name_col = name_col,
-                                  match_symbol = match_symbol,
-                                  mismatch_symbol = mismatch_symbol,
-                                  keep_gaps = keep_gaps,
-                                  nonref_mismatch_as = nonref_mismatch_as)
+  if (!is.null(seq_original)) {
+    df[[seq_original]] <- df[[seq_col]]
+  }
 
-
-  ## currently not working:
-  # matches to ref
-  # if (change_ref) {
-  #   if (ref_mismatch_as == "base") {
-  #     mismatch_replace <- df[[ref]]
-  #   } else if (ref_mismatch_as == "mismatch_symbol") {
-  #     mismatch_replace <- rep(mismatch_symbol, nrow(df))
-  #   }
-  #
-  #   if (change_nonref) {
-  #     df[[ref]] <- ifelse(
-  #       apply(
-  #         df[,c(ref, non_ref)],
-  #         MARGIN = 1,
-  #         function(x) length(unique(x[intersect(which(!is.na(x)), which(x != match_symbol))]))
-  #       ) == 1,
-  #       # keep "-" when gaps in all seq - keep_gaps decides, not tested yet
-  #       dplyr::if_else(keep_gaps, "-", match_symbol), #match_symbol;
-  #       mismatch_replace
-  #     )
-  #   } else {
-  #     df[[ref]] <- ifelse(
-  #       apply(
-  #         df[,c(ref, non_ref)],
-  #         MARGIN = 1,
-  #         function(x) length(unique(x[which(!is.na(x))]))
-  #       ) == 1,
-  #       # keep "-" when gaps in all seq - keep_gaps decides, not tested yet
-  #       dplyr::if_else(keep_gaps, "-", match_symbol), #match_symbol;
-  #       mismatch_replace
-  #     )
-  #   }
-  #   if (insertion_as != "base") {
-  #     # any or all? any(x[-1] == "-")
-  #     df[[ref]] <- ifelse(apply(df[,c(ref, non_ref)], 1,
-  #                                function(x) (!x[1] %in% c("-", match_symbol, mismatch_symbol) && any(x[-1][which(!is.na(x[-1]))] == "-"))), insertion_as, df[[ref]])
-  #   }
-  # }
+  df <- compare_nonref_cpp(
+    df = df,
+    ref = ref,
+    pos_col = pos_col,
+    seq_col = seq_col,
+    name_col = name_col,
+    match_symbol = match_symbol,
+    mismatch_symbol = mismatch_symbol,
+    keep_gaps = keep_gaps,
+    nonref_mismatch_as = nonref_mismatch_as,
+    change_nonref = change_nonref,
+    change_ref = change_ref,
+    ref_mismatch_as = ref_mismatch_as,
+    insertion_as = insertion_as
+  )
 
   attr(df, "subject_name") <- ref
   attr(df, "ref") <- ref
@@ -193,19 +152,16 @@ coalesce_other_cols_with_unique_vals <- function(df,
                                                  name_col,
                                                  pos_col,
                                                  seq_col) {
-  unique_add_cols <-
-    df |>
+  unique_add_cols <- df |>
     dplyr::group_by(!!rlang::sym(name_col)) |>
     dplyr::summarise(dplyr::across(-c(!!rlang::sym(pos_col), !!rlang::sym(seq_col)), dplyr::n_distinct)) |>
     tidyr::pivot_longer(cols = -pattern) |>
     dplyr::filter(value == 1)
-  add_cols_vals <-
-    df |>
+  add_cols_vals <- df |>
     dplyr::select(pattern, unique(unique_add_cols$name)) |>
     dplyr::distinct() |>
-    tidyr::pivot_longer(cols = - pattern)
-  add_cols_vals_unique_wide <-
-    unique_add_cols |>
+    tidyr::pivot_longer(cols = -pattern)
+  add_cols_vals_unique_wide <- unique_add_cols |>
     dplyr::select(-value) |>
     dplyr::left_join(add_cols_vals, by = dplyr::join_by(pattern, name)) |>
     dplyr::distinct() |>
@@ -218,7 +174,8 @@ get_ref_as_longest_seq <- function(df, name_col, seq_col, shape = c("long", "wid
 
   if (shape == "long") {
     temp <- df |>
-      dplyr::summarise(n_non_na = sum(!is.na(!!rlang::sym(seq_col))), .by = !!rlang::sym(name_col)) |>
+      dplyr::summarise(n_non_na = sum(!is.na(!!rlang::sym(seq_col))),
+                       .by = !!rlang::sym(name_col)) |>
       dplyr::slice_max(n_non_na, n = 1)
     if (nrow(temp) == 1) {
       ref <- as.character(temp[[name_col]])

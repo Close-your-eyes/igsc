@@ -147,17 +147,27 @@ get_seqs_from_feature_df <- function(feature_df,
     rm(df0_wide2)'
 
     df0_wide <- igsc:::join_chunkwise(data_frame_list = df0_wide,
-                               join_fun = dplyr::full_join,
-                               join_by = "position")
+                                      join_fun = dplyr::full_join,
+                                      join_by = "position")
     df0_wide <- dplyr::left_join(data.frame(position = seq(1, nchar(origin)), origin = strsplit(origin, "")[[1]]), # origin column,
                                  purrr::reduce(df0_wide, dplyr::full_join, by = "position"),
                                  by = "position")
 
-    if ("change_pattern" %in% names(compare_seq_df_long_args) || "change_ref" %in% names(compare_seq_df_long_args)) {
-      df0_long <- tidyr::pivot_longer(df0_wide, -position, names_to = "seq.name", values_to = "seq")
-      df0_long <- do.call(igsc::compare_seq_df_long, args = c(compare_seq_df_long_args, list(df_long = df0_long, ref = "origin", seq_original = NULL)))
-      df0_wide <- tidyr::pivot_wider(df0_long, values_from = seq, names_from = seq.name)
+    if ("change_nonref" %in% names(compare_seq_df_long_args) || "change_ref" %in% names(compare_seq_df_long_args)) {
+      df0_long <- tidyr::pivot_longer(df0_wide, cols = -position, names_to = "seq.name", values_to = "seq")
+      df0_long <- do.call(igsc::compare_seq_df_long,
+                          args = c(compare_seq_df_long_args, list(
+                            df = df0_long,
+                            ref = "origin",
+                            seq_original = NULL)))
+
+      df0_wide <- tidyr::pivot_wider(
+        df0_long,
+        values_from = seq,
+        names_from = seq.name)
+
     }
+
     df0_wide <- list(df0_wide)
 
     df0_long <- NULL

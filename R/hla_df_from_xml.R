@@ -24,7 +24,6 @@
 #'   When `TRUE`, retained exon, intron, and UTR coordinates are updated to
 #'   refer to the reversed full sequence. A message reports either choice.
 #'   The gene strand assignments follow the supplied GRCh38 annotation.
-#'
 #' @return A data frame with one row per allele.
 #' @export
 #'
@@ -390,6 +389,19 @@ is_xml_missing <- function(x) {
 #'   because the extracted sequence is an internal CDS fragment.
 #' @param if.fuzzy.codon Controls how [Biostrings::translate()] handles fuzzy
 #'   codons. The default, `"X"`, translates fuzzy codons to `"X"`.
+#' @param missing_exons A character string specifying how missing requested
+#'   exons are handled when `translate = FALSE`:
+#'   \describe{
+#'     \item{`"strict"`}{Return `NA` if any requested exon is missing
+#'       (default).}
+#'     \item{`"first"`}{Return `NA` if the first requested exon is missing;
+#'       otherwise concatenate all available requested exons.}
+#'     \item{`"leading"`}{Concatenate consecutive available requested exons
+#'       up to the first missing exon. Return `NA` if the first requested
+#'       exon is missing.}
+#'   }
+#'   Exon order is determined by the order supplied in `exons`.
+#'   Ignored when `translate = TRUE` or `exons = NULL`.
 #'
 #' @return A character vector containing one nucleotide or amino-acid sequence
 #'   per row of `data`.
@@ -402,10 +414,16 @@ is_xml_missing <- function(x) {
 #' translation is selected. Ties are resolved using the smallest nucleotide
 #' offset and generate a warning.
 #'
-#' When `exons` is supplied, a row returns `NA` if one or more of the requested
-#' exon columns or coordinates is missing. Missing trailing exon annotations
-#' are otherwise allowed. However, a missing exon from Exon2 through the
-#' highest available exon is treated as an internal gap and produces an error.
+#' When `exons` is supplied and `translate = FALSE`, missing requested
+#' exons are handled according to `missing_exons`. When `translate = TRUE`,
+#' a row returns `NA` if any explicitly requested exon column or coordinate
+#' is missing.
+#'
+#' When `exons = NULL`, missing trailing exon annotations are allowed.
+#' However, a missing exon from Exon2 through the highest available exon
+#' is treated as an internal gap and produces an error.
+#'
+#' @export
 #'
 #' @examples
 #' alleles <- data.frame(
@@ -421,19 +439,20 @@ is_xml_missing <- function(x) {
 #'   translate = TRUE,
 #'   no.init.codon = FALSE
 #' )
-#'
-#' @export
 extract_cds <- function(data,
                         exons = NULL,
                         cds_start = NULL,
                         cds_end = NULL,
                         translate = FALSE,
                         no.init.codon = TRUE,
-                        if.fuzzy.codon = "X") {
+                        if.fuzzy.codon = "X",
+                        missing_exons = c("strict", "first", "leading")) {
 
   if (translate) {
     igsc:::.ensure_package("Biostrings")
   }
+
+  missing_exons <- match.arg(missing_exons)
 
   if (!is.data.frame(data)) {
     stop("`data` must be a data frame.", call. = FALSE)
@@ -515,7 +534,19 @@ extract_cds <- function(data,
       !nzchar(requested_ranges)
 
     if (explicit_exons && any(requested_unavailable)) {
-      return(NA_character_)
+
+      # Preserve existing behavior when translating.
+      if (translate ||
+          missing_exons == "strict" ||
+          requested_unavailable[1L]) {
+        return(NA_character_)
+      }
+
+      # Retain only consecutive available leading exons.
+      if (missing_exons == "leading") {
+        first_missing <- which(requested_unavailable)[1L]
+        requested_ranges <- requested_ranges[seq_len(first_missing - 1L)]
+      }
     }
 
     if (is.na(sequence) || !nzchar(sequence)) {
@@ -616,7 +647,11 @@ extract_cds <- function(data,
     }
 
     if (exon1_missing) {
-      return(translate_inferred_frame(cds, i))
+      return(translate_inferred_frame(
+        cds = cds,
+        row_number = i,
+        if.fuzzy.codon = if.fuzzy.codon
+      ))
     }
 
     # if (nchar(cds) %% 3L != 0L) {
@@ -665,7 +700,8 @@ validate_position <- function(x, name) {
   invisible(NULL)
 }
 
-translate_inferred_frame <- function(cds, row_number) {
+translate_inferred_frame <- function(cds, row_number,
+                                     if.fuzzy.codon = "X") {
   translate_candidate <- function(offset) {
     available_length <- nchar(cds) - offset
     translated_width <- available_length -
@@ -786,7 +822,7 @@ hla_df_from_xml_legacy <- function(file_path,
 
   lapply_fun <- match.fun(lapply_fun)
   children <- xml2::xml_children(xml2::xml_child(xml2::read_xml(file_path)))
-  df <- dplyr::bind_rows(lapply_fun(children, read_child, ...))
+  df <- dplyr::bind_rows(lapply_fun(children, read_child_legacy, ...))
   rownames(df) <- NULL
 
   df$allele <- unlist(lapply(df$allele, function(x) {
@@ -817,7 +853,7 @@ hla_df_from_xml_legacy <- function(file_path,
   return(df)
 }
 
-read_child <- function(x) {
+read_child_legacy <- function(x) {
   cc <- xml2::xml_children(x)
   attrs <- xml2::xml_attrs(x)
   tryCatch({

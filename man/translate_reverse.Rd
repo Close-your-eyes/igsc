@@ -25,7 +25,7 @@ calling this function to obtain reproducible results.
 }
 \examples{
 set.seed(123)
-reverse_translate("MFG*")
-reverse_translate("")
+translate_reverse("MFG*")
+translate_reverse("")
 
 }

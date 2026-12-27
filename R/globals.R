@@ -26,7 +26,6 @@ global_vars <- c(
   "TRB",
   "V_imgt",
   "al_start",
-  "algnmt_plot",
   "allele1",
   "allele1_expl_reads",
   "allele2",

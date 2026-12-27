@@ -6,7 +6,7 @@
 #' coordinate system.
 #'
 #' The genome length is calculated with [base::nchar()] and supplied to
-#' [detect_wrap_and_cut()]. If that function returns a cut, the GTF coordinates
+#' `detect_wrap_and_cut()`. If that function returns a cut, the GTF coordinates
 #' and genome string are rotated together. If no cut is detected, both remain in
 #' their original coordinate system. In either case, the GTF attribute column
 #' is converted to key-value form before the result is returned.
@@ -14,7 +14,7 @@
 #' @param genome A single character string containing the complete circular
 #'   genome sequence.
 #' @param gtf A data frame containing GTF annotations for `genome`, in the format
-#'   accepted by [detect_wrap_and_cut()]. Its coordinates must refer to the
+#'   accepted by `detect_wrap_and_cut()`. Its coordinates must refer to the
 #'   supplied, unrotated genome sequence.
 #' @param verbose Logical; emit informational messages while detecting a cut and
 #'   preparing the GTF attribute column.
@@ -30,7 +30,7 @@ rotate_genome_and_gtf <- function(genome,
   genome_length = nchar(genome)
 
   # cut <- pick_best_cut(gtf, genome_length = genome_length) # igsc:::
-  cut <- detect_wrap_and_cut(df = gtf, genome_length = genome_length, verbose = verbose)
+  cut <- igsc:::detect_wrap_and_cut(df = gtf, genome_length = genome_length, verbose = verbose)
   if (!is.null(cut)) {
     gtf <- igsc:::rotate_coords(gtf, cut = cut$cut_position, genome_length = genome_length)
     # gtf <- fix_duplicate_rows(gtf) # done in rotate_coords

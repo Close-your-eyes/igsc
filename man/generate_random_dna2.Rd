@@ -40,8 +40,8 @@ before calling the function for reproducible results.
 }
 \examples{
 set.seed(123)
-random_dna("ATGNNRS")
-random_dna("atgn")
-replicate(5, random_dna("ATGNNRS"))
+generate_random_dna2("ATGNNRS")
+generate_random_dna2("atgn")
+replicate(5, generate_random_dna2("ATGNNRS"))
 
 }

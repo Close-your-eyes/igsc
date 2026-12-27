@@ -9,8 +9,8 @@
 #'
 #' @examples
 #' set.seed(42)
-#' random_protein_sequence(20)
-#' random_protein_sequence(0)
+#' generate_random_protein(20)
+#' generate_random_protein(0)
 #'
 #' @export
 generate_random_protein <- function(n) {

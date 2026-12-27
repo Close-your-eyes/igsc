@@ -13,16 +13,18 @@ compare_seq_df_long(
   seq_original = "seq_original",
   match_symbol = ".",
   mismatch_symbol = "x",
-  change_nonref = F,
+  change_nonref = FALSE,
   nonref_mismatch_as = c("base", "mismatch_symbol"),
-  change_ref = F,
+  change_ref = FALSE,
   ref_mismatch_as = c("base", "mismatch_symbol"),
   insertion_as = "base",
-  keep_gaps = T
+  keep_gaps = TRUE
 )
 }
 \arguments{
-\item{df}{data frame in long format}
+\item{df}{Data frame in long format. When comparing sequences, one row
+per sequence name and position is required. Identical duplicate rows are
+removed; conflicting rows are rejected.}
 
 \item{ref}{reference name (in name_col), e.g. the alignment subject}
 
@@ -32,23 +34,29 @@ compare_seq_df_long(
 
 \item{name_col}{name of sequence name column}
 
-\item{seq_original}{keep original seq_col in this column to be appended}
+\item{seq_original}{Column in which to preserve the input sequence values.
+Use \code{NULL} to omit this column. The name must differ from the position,
+sequence, and sequence-name columns.}
 
 \item{match_symbol}{symbol for matching positions}
 
 \item{mismatch_symbol}{symbol for mismatching positions}
 
-\item{change_nonref}{change non reference sequences}
+\item{change_nonref}{Replace matching and (optionally) mismatching
+non-reference bases.}
 
 \item{nonref_mismatch_as}{replacement for nonref mismatches}
 
-\item{change_ref}{change reference sequences}
+\item{change_ref}{Replace a reference base with the match symbol when all
+non-missing non-reference bases at that position match. Reference bases
+without any observed non-reference base are unchanged.}
 
 \item{ref_mismatch_as}{replacement for ref mismatches}
 
-\item{insertion_as}{replacement for insertions: base or any symbol}
+\item{insertion_as}{Replacement for a non-gap base opposite a gap in the
+other sequence(s), or \code{"base"} to use ordinary comparison rules.}
 
-\item{keep_gaps}{do not replace matching gaps, but keep "-"?
+\item{keep_gaps}{Keep gap characters (\code{-}) when replacing bases?
 may be required for when xstringset_print is used subsequently and ref is
 defined in function call (correct counting of gaps for correct position
 labels)}

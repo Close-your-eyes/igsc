@@ -11,7 +11,7 @@ rotate_genome_and_gtf(genome, gtf, verbose = T)
 genome sequence.}
 
 \item{gtf}{A data frame containing GTF annotations for \code{genome}, in the format
-accepted by \code{\link[=detect_wrap_and_cut]{detect_wrap_and_cut()}}. Its coordinates must refer to the
+accepted by \code{detect_wrap_and_cut()}. Its coordinates must refer to the
 supplied, unrotated genome sequence.}
 
 \item{verbose}{Logical; emit informational messages while detecting a cut and
@@ -30,7 +30,7 @@ coordinate system.
 }
 \details{
 The genome length is calculated with \code{\link[base:nchar]{base::nchar()}} and supplied to
-\code{\link[=detect_wrap_and_cut]{detect_wrap_and_cut()}}. If that function returns a cut, the GTF coordinates
+\code{detect_wrap_and_cut()}. If that function returns a cut, the GTF coordinates
 and genome string are rotated together. If no cut is detected, both remain in
 their original coordinate system. In either case, the GTF attribute column
 is converted to key-value form before the result is returned.

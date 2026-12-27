@@ -20,8 +20,7 @@ test_that("AA presets color the expected residues", {
   }
   expect_no_error(aln_plot(x, aln_type = "AA", subject_name = "ref"))
   x <- rbind(x, transform(x, seq.name = "pat"))
-  expect_warning(p <- aln_plot(x, aln_type = "AA", subject_name = "ref", ref = "ref"),
-                 "change_nonref and change_ref not functioning currently")
+  expect_no_warning(p <- aln_plot(x, aln_type = "AA", subject_name = "ref", ref = "ref"))
   expect_identical(x$seq, rep(c("A", "K", "E", "F"), 2))
   expect_identical(ggplot2::ggplot_build(p)$data[[1]]$fill,
                    rep(unname(igsc:::scheme_AA[c("A", "K", "E", "F"), "Chemistry_AA"]), 2))

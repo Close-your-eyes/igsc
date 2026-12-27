@@ -71,7 +71,7 @@ plot. This is primarily useful when \code{max_mismatch} is not \code{NA}.}
 supplied by \code{pwalign_multi()}.}
 
 \item{aln_plot_args}{Named list of additional arguments passed to
-\code{algnmt_plot()} when creating the plot.}
+\code{aln_plot()} when creating the plot.}
 
 \item{order_subject_ranges}{Logical; order the returned \code{subject_ranges} list
 by increasing start position. This does not control plot order; use
@@ -138,7 +138,6 @@ alignments_ordered <- pwalign_multi(
   patterns = patterns,
   order_patterns = TRUE,
   compare_seq_df_wide_args = list(
-    seq_original = NULL,
     match_symbol = ".",
     change_nonref = TRUE,
     nonref_mismatch_as = "base",

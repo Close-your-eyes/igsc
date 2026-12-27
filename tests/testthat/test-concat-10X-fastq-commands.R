@@ -24,10 +24,10 @@ test_that("commands concatenate gzip inputs in deterministic order with quoted p
   expect_null(names(commands))
   expect_identical(commands, concat_10X_fastq_commands(rev(inputs), save_path))
   expect_false(dir.exists(save_path))
-  dir.create(file.path(save_path, sample), recursive = TRUE)
+  dir.create(save_path, recursive = TRUE)
   expect_identical(system(commands), 0L)
 
-  output <- file.path(save_path, sample,
+  output <- file.path(save_path,
                       paste0(sample, "_S1_L001_R1_001.fastq.gz"))
   connection <- gzfile(output, "rt")
   expect_identical(readLines(connection), c("read3", "read4", "read2", "read1"))
@@ -60,6 +60,63 @@ test_that("ambiguous or invalid inputs are rejected", {
   expect_error(concat_10X_fastq_commands(c(input, file.path("copy", input))),
                "Duplicate")
   expect_error(concat_10X_fastq_commands(input, NA_character_), "save_path")
-  expect_error(concat_10X_fastq_commands(file.path("out", "sample", input), "out"),
+  expect_error(concat_10X_fastq_commands(file.path("out", input), "out"),
                "overwrite")
+})
+
+
+test_that("equivalent remote paths are rejected without local files", {
+  root <- tempfile("remote-fastq-")
+  input <- "sample_S1_L001_R1_001.fastq.gz"
+  output_dir <- file.path(root, "out")
+  for (alias in c(file.path(output_dir, ".", input),
+                  file.path(output_dir, "child", "..", input),
+                  paste0(output_dir, "//", input))) {
+    expect_error(concat_10X_fastq_commands(alias, output_dir), "overwrite")
+  }
+  expect_length(concat_10X_fastq_commands(file.path(root, "in", input),
+                                         output_dir), 1L)
+})
+
+test_that("local symbolic aliases are rejected before generating commands", {
+  skip_on_os("windows")
+  root <- tempfile("fastq-local-")
+  dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  input_dir <- file.path(root, "input")
+  output_dir <- file.path(root, "output")
+  dir.create(input_dir)
+  dir.create(output_dir)
+  name <- "sample_S1_L001_R1_001.fastq.gz"
+  input <- file.path(input_dir, name)
+  output <- file.path(output_dir, name)
+  writeLines("original", input)
+  skip_if_not(isTRUE(file.symlink(input, output)), "Cannot create symbolic link")
+  expect_error(concat_10X_fastq_commands(input, output_dir), "overwrite")
+  expect_identical(readLines(input), "original")
+})
+
+test_that("commands reject links created after generation without truncation", {
+  skip_on_os("windows")
+  root <- tempfile("fastq-runtime '")
+  dir.create(root)
+  on.exit(unlink(root, recursive = TRUE), add = TRUE)
+  input_dir <- file.path(root, "input $reads")
+  output_dir <- file.path(root, "output;reads")
+  dir.create(input_dir)
+  dir.create(output_dir)
+  name <- "sample_S1_L001_R1_001.fastq.gz"
+  input <- file.path(input_dir, name)
+  output <- file.path(output_dir, name)
+  writeLines("original", input)
+  command <- concat_10X_fastq_commands(input, output_dir)
+
+  skip_if_not(isTRUE(file.link(input, output)), "Cannot create hard link")
+  expect_identical(suppressWarnings(system(command, ignore.stderr = TRUE)), 1L)
+  expect_identical(readLines(input), "original")
+  unlink(output)
+
+  skip_if_not(isTRUE(file.symlink(input, output)), "Cannot create symbolic link")
+  expect_identical(suppressWarnings(system(command, ignore.stderr = TRUE)), 1L)
+  expect_identical(readLines(input), "original")
 })

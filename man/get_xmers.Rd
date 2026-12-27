@@ -25,6 +25,8 @@ shared by consecutive full-length windows. It must be smaller than
 \item{include_incomplete}{Logical. If \code{TRUE}, include trailing subsequences
 shorter than \code{x}. If \code{FALSE}, only complete x-mers are returned.
 Defaults to \code{FALSE}.}
+
+\item{count}{return count of xmer species}
 }
 \value{
 A character vector containing the substrings in order of their
@@ -46,5 +48,5 @@ get_xmers("MKTIIALSYIFCLVFADYKDDDDKGGGGS")
 get_xmers("ACGTACGT", x = 4L, overlap = 2L)
 get_xmers("ACGUACGU", x = 4L, overlap = 2L, include_incomplete = TRUE)
 get_xmers(sequence = "a-b.c!", x = 3L, overlap = 1L)
-
+get_xmers("ACGTACGT", x = 4L, overlap = 2L, count = T)
 }

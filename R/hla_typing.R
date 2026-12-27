@@ -263,18 +263,21 @@ hla_typing <- function(hla_ref,
             " reference rows with missing or invalid sequences were excluded.")
     hla_ref <- hla_ref[!invalid_refs, , drop = FALSE]
   }
-  if (nrow(hla_ref) < 2L) {
-    stop("At least two valid reference alleles are required.")
-  }
-  hla_ref <- hla_ref[
-    !duplicated(hla_ref[c(hla_allele_col_name, hla_seq_col_name)]),
-    ,
-    drop = FALSE
-  ]
+
   if (anyDuplicated(hla_ref[[hla_allele_col_name]])) {
-    stop("hla_ref contains duplicated allele identifiers with different sequences.")
+    stop("hla_ref must contain unique allele identifiers.",
+         call. = FALSE)
   }
 
+  if (anyDuplicated(hla_ref[[hla_seq_col_name]])) {
+    stop("hla_ref must contain unique reference sequences.",
+         call. = FALSE)
+  }
+
+  if (nrow(hla_ref) < 2L) {
+    stop("At least two valid reference alleles are required.",
+         call. = FALSE)
+  }
 
   allele_genes <- sapply(strsplit(sub("^HLA-", "", hla_ref[[hla_allele_col_name]]), "\\*"), "[", 1)
   genes <- table(allele_genes)
@@ -717,13 +720,21 @@ pairwise_matching <- function(top_single_res,
     tibble::rownames_to_column(hla_allele_col_name) |>
     dplyr::left_join(hla_ref, by = hla_allele_col_name) |>
     dplyr::mutate(rank = dplyr::dense_rank(-expl_reads)) |>
-    dplyr::left_join(groups, by = "allele")
+    dplyr::left_join(groups, by = stats::setNames("allele", hla_allele_col_name))
 
   top_sin_res_df$allele_group <- stringr::str_extract(
     top_sin_res_df[[hla_allele_col_name]],
     "[[:alpha:]]+\\*[[:digit:]]{2}")
 
   groups2 <- groups |> dplyr::distinct(read_group, .keep_all = TRUE)
+
+  if (nrow(groups2) < 2L) {
+    stop(
+      "At least two distinct allele match patterns are needed for pairwise matching.",
+      call. = FALSE
+    )
+  }
+
   group_grid <- t(utils::combn(groups2$allele, 2))
   group_grid <- cbind(
     pmin(group_grid[, 1], group_grid[, 2]),
@@ -802,7 +813,7 @@ pairwise_matching_heuristic <- function(top_single_res,
     tibble::rownames_to_column(hla_allele_col_name) |>
     dplyr::left_join(hla_ref, by = hla_allele_col_name) |>
     dplyr::mutate(rank = dplyr::dense_rank(-expl_reads)) |>
-    dplyr::left_join(groups, by = "allele")
+    dplyr::left_join(groups, by = stats::setNames("allele", hla_allele_col_name))
   top_sin_res_df$allele_group <- stringr::str_extract(
     top_sin_res_df[[hla_allele_col_name]],
     "[[:alpha:]]+\\*[[:digit:]]{2}")
@@ -838,7 +849,7 @@ pairwise_matching_heuristic <- function(top_single_res,
     unique_reads <- support[anchor] + support[partners] - 2 * shared
     ranked <- order(-union_reads, -unique_reads, -support[partners],
                     group_reps$allele[partners])
-    selected <- partners[head(ranked, partner_n)]
+    selected <- partners[utils::head(ranked, partner_n)]
     cbind(rep.int(anchor, length(selected)), selected)
   })
   group_pairs <- do.call(rbind, group_pairs)

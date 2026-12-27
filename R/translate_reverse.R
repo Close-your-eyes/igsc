@@ -16,8 +16,8 @@
 #'
 #' @examples
 #' set.seed(123)
-#' reverse_translate("MFG*")
-#' reverse_translate("")
+#' translate_reverse("MFG*")
+#' translate_reverse("")
 #'
 #' @export
 translate_reverse <- function(protein) {

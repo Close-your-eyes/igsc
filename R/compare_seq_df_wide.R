@@ -1,10 +1,9 @@
 #' Compare sequences in columns of a data frame
 #'
-#' Prepare for plotting with algmnt_plot.
+#' Prepare for plotting with aln_plot function.
 #'
 #' @param df data frame
-#' @param ref reference or subject to compare non-ref or patterns to
-#' (col name); can be guessed if NULL
+#' @param ref col name of reference to compare non-ref to; can be guessed if NULL
 #' @param non_ref non-ref or pattern col names; can be guessed if NULL
 #' @param pos_col column name of position column
 #' @param seq_col sequence column name when return_as_long
