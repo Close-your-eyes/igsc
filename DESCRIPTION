@@ -1,6 +1,6 @@
 Package: igsc
 Title: Misc
-Version: 0.3.2
+Version: 0.3.3
 Authors@R: 
     person(given = "Christopher Mark",
            family = "Skopnik",
@@ -39,6 +39,7 @@ Suggests:
     colrr,
     crayon,
     DECIPHER,
+    fansi,
     fcexpr,
     forcats,
     fst,
@@ -70,6 +71,7 @@ Suggests:
     testthat,
     tidyjson,
     TSP,
+    withr,
     xml2
 VignetteBuilder: knitr
 Depends: 

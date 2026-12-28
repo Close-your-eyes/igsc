@@ -22,111 +22,142 @@
 #' Others are from "L-PART1+V-EXON" artificially spliced sets and Constant gene artificially spliced exons sets.
 #' Fasta-formatted sequences from there have to be copied manually and saved as .fasta files in a folder. This folder then becomes the path argument.
 #'
-#' @param path path to a folder with all necessary files from IMGT; if not provided human or mouse data downloaded roughly Oct-2021 will be used
-#' @param organism if no path is provided data will be taken from this package, either human or mouse
-#' @param mc use multicore (mclapply from parallel package) for pairwise alignment of TCR segments
+#' @param path path to a folder with all necessary files from IMGT;
+#'   if not provided human or mouse data downloaded roughly Oct-2021
+#'   will be used
+#' @param organism if no path is provided data will be taken from this package,
+#'    either human or mouse
+#' @param collapse_positions logical. If TRUE, combine each region's start and end
+#'   into a string separated by an underscore (e.g. `fr1_pos_aa = "20_45"`).
+#'   Amino acid and nucleotide ranges remain separate, and missing ranges are NA.
+#'   The CDR3 start positions remain separate because no end position is available.
 #'
-#' @return a data frame
+#' @return A data frame with lowercase, underscore-separated column names.
+#' The seq_aa column contains the translated sequences of
+#' functional V segments and J and C segments with an annotated codon start.
+#' Partial codons at the end of J and C segments are omitted. Ambiguous codons
+#' are represented by X; for C segments this may include the first codon spanning
+#' the J-C boundary. Translations of ORF and pseudogene records need not represent
+#' functional proteins.
 #' @export
 #'
 #' @examples
 #' \dontrun{
-#' imgt_df <- imgt_tcr_segment_prep()
+#' imgt_df <- tcr_prep_imgt_segments()
 #' openxlsx::write.xlsx(imgt_df, "imgt_ref_df.xlsx")
 #' saveRDS(imgt_df, "imgt_ref_df.rds")
 #' }
-imgt_tcr_segment_prep <- function(path, organism = "human", mc = F) {
+tcr_prep_imgt_segments <- function(organism = c("human", "mouse"),
+                                   path = NULL,
+                                   collapse_positions = TRUE) {
 
-  if (mc) {
-    igsc:::.ensure_package("pbapply")
-  }
-  igsc:::.ensure_packages(c("Biostrings", "pwalign", "openxlsx"))
+  igsc:::.ensure_packages(c("Biostrings", "pwalign", "openxlsx", "janitor"))
 
-  organism <- match.arg(organism, c("human", "mouse"))
-
-  if (missing(path)) {
-    if (organism == "human") {
-      path <- system.file("extdata", "IMGT_ref/human", package = "igsc")
-    }
-    if (organism == "mouse") {
-      path <- system.file("extdata", "IMGT_ref/mouse", package = "igsc")
-    }
-  } else {
-    if (!is.character(path) || !file.exists(path)) {
-      stop("path not found or not a character")
-    }
-  }
-  if (!is.logical(mc)) {
-    stop("mc has to be T or F.")
+  if (!is.logical(collapse_positions) || length(collapse_positions) != 1L ||
+      is.na(collapse_positions)) {
+    stop("collapse_positions must be TRUE or FALSE")
   }
 
-  files <- list.files(path, "\\.fasta", recursive = T, full.names = T)
-  files <- files[which(!grepl("leader", basename(files)))]
-  ts <- dplyr::bind_rows(lapply(files, function(x) {
-    utils::stack(read_fasta(x))
-  })) |>
-    dplyr::rename("seq.nt" = values, "meta" = ind)
-  ts$Allele <- stringr::str_replace(sapply(stringr::str_split(ts$meta, "\\|"), "[", 2),"/", "")
-  ts$Gene <- stringr::str_replace(sapply(stringr::str_split(ts$Allele, "\\*"), "[", 1),"/", "")
-  ts$Allele.number <- sapply(stringr::str_split(ts$Allele, "\\*"), "[", 2)
-  ts$AccNum <- stringr::str_replace(sapply(stringr::str_split(ts$meta, "\\|"), "[", 1),"/", "")
-  ts$Functionality <- stringr::str_replace(sapply(stringr::str_split(ts$meta, "\\|"), "[", 4),"/", "")
+  organism <- rlang::arg_match(organism)
+  if (is.null(path)) {
+    path <- system.file("extdata", file.path("IMGT_ref", organism), package = "igsc")
+  }
+  if (!is.character(path) || length(path) != 1L || is.na(path) || !dir.exists(path)) {
+    stop("path must be an existing directory")
+  }
 
-  ## all functional V segments start with an ATG
-  ts$seq.aa <- unlist(lapply(split(ts, seq(nrow(ts))), function(x) {
-    if (!grepl("V", x[,"Gene"]) || grepl("partial.in.5", x[,"meta"]) || x[,"Functionality"] != "F") {
-      NA
+  files <- list.files(path, "\\.fasta$", recursive = TRUE, full.names = TRUE)
+  files <- files[!grepl("leader", basename(files))]
+  ts <- purrr::map_dfr(files, tibble::enframe(read_fasta(.x), name = "meta", value = "seq.nt"))
+
+  ## Parse the IMGT header once; field 8 gives the first complete codon.
+  meta <- stringr::str_split_fixed(ts$meta, stringr::fixed("|"), 15L)
+  ts$allele <- stringr::str_remove(meta[, 2L], stringr::fixed("/"))
+  allele <- stringr::str_split_fixed(ts$allele, stringr::fixed("*"), 2L)
+  ts$gene <- allele[, 1L]
+  ts$allele.number <- allele[, 2L]
+  ts$accession <- stringr::str_remove(meta[, 1L], stringr::fixed("/"))
+  ts$functionality <- stringr::str_remove(meta[, 4L], stringr::fixed("/"))
+  ts$codon.start <- suppressWarnings(as.integer(meta[, 8L]))
+
+  ## Translate functional, 5'-complete V segments and all J/C segments in one batch.
+  is_v <- grepl("^TR[ABDG]V", ts$gene) & ts$functionality == "F" & !grepl("partial\\s*in\\s*5", ts$meta)
+  is_jc <- grepl("^TR[ABDG][JC]", ts$gene)
+  idx <- which((is_v | is_jc) & ts$codon.start %in% 1:3 & nchar(ts$seq.nt) >= ts$codon.start + 2L)
+
+  ts$seq.aa <- NA_character_
+  start <- ts$codon.start[idx]
+  end <- start + (nchar(ts$seq.nt[idx]) - start + 1L) %/% 3L * 3L - 1L
+  ts$seq.aa[idx] <- as.character(Biostrings::translate(
+    Biostrings::DNAStringSet(substring(ts$seq.nt[idx], start, end)),
+    if.fuzzy.codon = "X"
+  ))
+
+  ## Read duplicate-tolerant leader FASTA, then remove identical records.
+  leader.aa <- Biostrings::readAAStringSet(
+    list.files(path, "TRV_leader_aa\\.fasta$", recursive = TRUE, full.names = TRUE)
+  )
+  leader.seq <- tibble::tibble(meta = names(leader.aa), LEADER = unname(as.character(leader.aa))) |>
+    dplyr::distinct() |>
+    dplyr::transmute(
+      allele = stringr::str_remove(
+        stringr::str_split_fixed(meta, stringr::fixed("|"), 15L)[, 2L],
+        stringr::fixed("/")
+      ),
+      LEADER
+    )
+
+  imgt_cdr_fr <- purrr::map_dfr(
+    list.files(path, "\\.xlsx$", recursive = TRUE, full.names = TRUE),
+    openxlsx::read.xlsx) |>
+    dplyr::mutate(dplyr::across(c(FR1, FR2, FR3, CDR1, CDR2),
+                                ~ stringr::str_remove_all(.x, stringr::fixed(".")))) |>
+    dplyr::select(-c(Species, Allele, AccNum, Functionality, Domain.label)) |>
+    dplyr::rename(gene = Gene)
+
+  ts <- ts |>
+    dplyr::left_join(leader.seq, by = "allele") |>
+    dplyr::left_join(imgt_cdr_fr, by = "gene")
+
+  format_range <- function(start, end) {
+    ifelse(is.na(start) | is.na(end), NA_character_, paste(start, end, sep = "_"))
+  }
+
+  ## Align each region in a single vectorized call.
+  for (region in c("LEADER", "FR1", "CDR1", "FR2", "CDR2", "FR3")) {
+    idx <- which(grepl("^TR[ABDG]V", ts$gene) & ts$functionality == "F" &
+                   !is.na(ts[[region]]) & !is.na(ts$seq.aa))
+    start <- end <- rep(NA_integer_, nrow(ts))
+
+    if (length(idx)) {
+      aln <- pwalign::pairwiseAlignment(
+        subject = ts$seq.aa[idx], pattern = ts[[region]][idx], type = "local"
+      )
+      start[idx] <- pwalign::start(pwalign::subject(aln))
+      end[idx] <- pwalign::end(pwalign::subject(aln))
+    }
+
+    start_nt <- (start - 1L) * 3L + ts$codon.start
+    end_nt <- end * 3L + ts$codon.start - 1L
+
+    if (collapse_positions) {
+      ts[[paste0(region, ".pos.aa")]] <- format_range(start, end)
+      ts[[paste0(region, ".pos.nt")]] <- format_range(start_nt, end_nt)
     } else {
-      as.character(Biostrings::translate(Biostrings::DNAStringSet(x[,"seq.nt"])))
+      ts[[paste0(region, ".start.aa")]] <- start
+      ts[[paste0(region, ".end.aa")]] <- end
+      ts[[paste0(region, ".start.nt")]] <- start_nt
+      ts[[paste0(region, ".end.nt")]] <- end_nt
     }
-  }))
 
-  leader.seq <- utils::stack(read_fasta(list.files(path, "TRV_leader_aa.fasta", recursive = T, full.names = T))) |>
-    dplyr::rename("LEADER" = values, "meta" = ind) |>
-    dplyr::distinct()
-  leader.seq$Allele <- stringr::str_replace(sapply(stringr::str_split(leader.seq$meta, "\\|"), "[", 2), "/", "")
-  leader.seq$Gene <- stringr::str_replace(sapply(stringr::str_split(leader.seq$Allele, "\\*"), "[", 1), "/", "")
-  leader.seq$Allele.number <- sapply(stringr::str_split(leader.seq$Allele, "\\*"), "[", 2)
-  leader.seq <- dplyr::select(leader.seq, -meta)
-
-  imgt_cdr_fr <-
-    dplyr::bind_rows(lapply(list.files(path, "\\.xlsx", recursive = T, full.names = T), openxlsx::read.xlsx)) |>
-    dplyr::mutate(FR1 = stringr::str_replace_all(FR1, "\\.", "")) |>
-    dplyr::mutate(FR2 = stringr::str_replace_all(FR2, "\\.", "")) |>
-    dplyr::mutate(FR3 = stringr::str_replace_all(FR3, "\\.", "")) |>
-    dplyr::mutate(CDR1 = stringr::str_replace_all(CDR1, "\\.", "")) |>
-    dplyr::mutate(CDR2 = stringr::str_replace_all(CDR2, "\\.", "")) |>
-    dplyr::mutate(Allele = stringr::str_replace_all(Allele, "/", "")) |>
-    dplyr::select(-c(Species, Allele, AccNum, Functionality, Domain.label))
-
-  ts <-
-    ts |>
-    dplyr::left_join(leader.seq, by = c("Allele", "Gene", "Allele.number")) |>
-    dplyr::left_join(imgt_cdr_fr, by = "Gene")
-
-
-  al_fun <- function(x) {
-    if (is.na(x[,FR]) || x[,"Functionality"] != "F") {
-      NA
-    } else {
-      pwalign::pairwiseAlignment(subject = x[,"seq.aa"], pattern = x[,FR], type = "local")
+    if (region == "FR3") {
+      ts$CDR3.start.aa <- end + 1L
+      ts$CDR3.start.nt <- end_nt + 1L
     }
   }
+  ts$codon.start <- NULL
 
-  for (FR in c("LEADER", "FR1", "CDR1", "FR2", "CDR2", "FR3")) {
-    if (mc) {
-      out <- parallel::mclapply(split(ts, seq(nrow(ts))), al_fun, mc.cores = parallel::detectCores()-1)
-    } else {
-      out <- pbapply::pblapply(split(ts, seq(nrow(ts))), al_fun)
-    }
-    ts[,paste0(FR, ".start.aa")] <- sapply(out, function(x) ifelse(is.na(x), NA, x@subject@range@start))
-    ts[,paste0(FR, ".end.aa")] <- sapply(out, function(x) ifelse(is.na(x), NA, x@subject@range@start + x@subject@range@width - 1))
-    ## formula only works since the first ATG is at position 1
-    ts[,paste0(FR, ".start.nt")] <- (ts[,paste0(FR, ".start.aa")] - 1)*3 + 1
-    ts[,paste0(FR, ".end.nt")] <- ts[,paste0(FR, ".end.aa")]*3
-  }
-  ts[,"CDR3.start.aa"] <- ts[,"FR3.end.aa"] + 1
-  ts[,"CDR3.start.nt"] <- ts[,"FR3.end.nt"] + 1
+  names(ts) <- janitor::make_clean_names(names(ts))
 
   return(ts)
 }

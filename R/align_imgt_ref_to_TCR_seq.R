@@ -5,10 +5,11 @@
 #'
 #' @param chain character which TCR chain to align, currently only TRA and TRB
 #' @param TCR a named vector; which of your TCRs to align, the name indicates which column name of cl_long to use, the value indicates what to look for in that column
-#' @param imgt_ref the prepared data.frame of IMGT references
+#' @param imgt_ref the prepared data frame of IMGT references with columns
+#'   `seq_nt`, `allele` and `meta`. Legacy reference column names are accepted.
 #' @param sequence_col name of the column to pull sequences from
 #' @param cl_long clonotype data frame long format
-#' @param C_allele optional name of the constant allele to use for the alignment, must be the entry in the "Allele"-column of the imgt_ref data frame
+#' @param C_allele optional name of the constant allele to use for the alignment, must be the entry in the `allele` column of the imgt_ref data frame
 #' @param type type of alignment
 #' @param ...  arguments to pwalign_multi
 #'
@@ -19,7 +20,7 @@
 #' \dontrun{
 #'
 #' }
-align_imgt_ref_to_TCR_seq <- function(chain,
+tcr_align_imgt_ref <- function(chain,
                                       TCR,
                                       cl_long,
                                       imgt_ref,
@@ -31,6 +32,7 @@ align_imgt_ref_to_TCR_seq <- function(chain,
   igsc:::.ensure_packages(c("Biostrings", "DECIPHER", "ggplot2"))
 
   chain <- match.arg(chain, c("TRA", "TRB"))
+  imgt_ref <- .imgt_reference_columns(imgt_ref, c("seq_nt", "allele", "meta"))
   cl_long <- as.data.frame(cl_long)
   #cl_wide <- as.data.frame(cl_wide)
 
@@ -106,41 +108,41 @@ align_imgt_ref_to_TCR_seq <- function(chain,
 
   # imgt ref seqs
   imgt_v_allele_seq <- unlist(lapply(V_imgt.name, function(x) {
-    imgt_v_allele_seq <- imgt_ref[which(imgt_ref$Allele %in% x),] |> dplyr::distinct(seq.nt, meta, Allele)
+    imgt_v_allele_seq <- imgt_ref[which(imgt_ref$allele %in% x),] |> dplyr::distinct(seq_nt, meta, allele)
     if (nrow(imgt_v_allele_seq) > 1) {
-      if (sum(grepl("Mus musculus", imgt_v_allele_seq$meta)) == 1) {
-        imgt_v_allele_seq <- imgt_v_allele_seq[which(grepl("Mus musculus", imgt_v_allele_seq$meta)),]
+      if (sum(grepl("Mus[[:space:]]*musculus", imgt_v_allele_seq$meta)) == 1) {
+        imgt_v_allele_seq <- imgt_v_allele_seq[which(grepl("Mus[[:space:]]*musculus", imgt_v_allele_seq$meta)),]
       } else {
         imgt_v_allele_seq <- imgt_v_allele_seq[sample(1:nrow(imgt_v_allele_seq), 1),]
       }
     }
-    return(imgt_v_allele_seq[,"seq.nt",drop=T])
+    return(imgt_v_allele_seq$seq_nt)
   }))
   names(imgt_v_allele_seq) <- V_imgt.name
 
   imgt_j_allele_seq <- unlist(lapply(J_imgt.name, function(x) {
-    imgt_j_allele_seq <- imgt_ref[which(imgt_ref$Allele %in% x),] |> dplyr::distinct(seq.nt, meta, Allele)
+    imgt_j_allele_seq <- imgt_ref[which(imgt_ref$allele %in% x),] |> dplyr::distinct(seq_nt, meta, allele)
     if (nrow(imgt_j_allele_seq) > 1) {
-      if (sum(grepl("Mus musculus", imgt_j_allele_seq$meta)) == 1) {
-        imgt_j_allele_seq <- imgt_j_allele_seq[which(grepl("Mus musculus", imgt_j_allele_seq$meta)),]
+      if (sum(grepl("Mus[[:space:]]*musculus", imgt_j_allele_seq$meta)) == 1) {
+        imgt_j_allele_seq <- imgt_j_allele_seq[which(grepl("Mus[[:space:]]*musculus", imgt_j_allele_seq$meta)),]
       } else {
         imgt_j_allele_seq <- imgt_j_allele_seq[sample(1:nrow(imgt_j_allele_seq), 1),]
       }
     }
-    return(imgt_j_allele_seq[,"seq.nt",drop=T])
+    return(imgt_j_allele_seq$seq_nt)
   }))
   names(imgt_j_allele_seq) <- J_imgt.name
 
-  if (is.null(C_allele)) {
-    C.allele.seq <- imgt_ref[intersect(which(grepl(chain, imgt_ref$Allele)), which(grepl("C", imgt_ref$Allele)))[1], "seq.nt"]
-    names(C.allele.seq) <- imgt_ref[intersect(which(grepl(chain, imgt_ref$Allele)), which(grepl("C", imgt_ref$Allele)))[1], "Allele"]
-    if (length(C.allele.seq) > 1) {
-      C.allele.seq <- C.allele.seq[sample(1:length(C.allele.seq), 1)]
-    }
+  # Extract a character vector for both data.frame and tibble references.
+  c_idx <- if (is.null(C_allele)) {
+    which(startsWith(as.character(imgt_ref$allele), paste0(chain, "C")))[1L]
   } else {
-    C.allele.seq <- imgt_ref[which(imgt_ref$Allele == C_allele), "seq.nt"]
-    names(C.allele.seq) <- C_allele
+    which(imgt_ref$allele == C_allele)
   }
+  if (!length(c_idx) || anyNA(c_idx)) {
+    stop("Constant allele not found in the IMGT reference.", call. = FALSE)
+  }
+  C.allele.seq <- stats::setNames(imgt_ref$seq_nt[c_idx], imgt_ref$allele[c_idx])
 
   # what about one V allele but 2 J allele or vice versa?
   p2 <- lapply(pairs, function (x) {

@@ -22,7 +22,7 @@
 #' @param BLOSUM62_similarity Whether to calculate pairwise alignment scores.
 #'   BLOSUM62 is used by default; another matrix can be specified in
 #'   `pairwiseAlignment_args`.
-#' @param lapply_fun Function with an `lapply()`-like interface, e.g. [lapply()],
+#' @param lapply_fun Function with an `lapply()`-like interface, e.g. [base::lapply()],
 #'   [pbapply::pblapply()] or [parallel::mclapply()].
 #' @param pairwiseAlignment_args Named list of arguments passed to
 #'   [pwalign::pairwiseAlignment()] through [get_alignment_scores()]. The

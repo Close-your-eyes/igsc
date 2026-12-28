@@ -6,7 +6,7 @@
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Find best matching IMGT reference alleles for TCR V and J gene segments — attach_imgt_alleles • igsc</title>
+<title>Find best matching IMGT reference alleles for TCR V and J gene segments — tcr_attach_imgt_alleles • igsc</title>
 
 
 <!-- jquery -->
@@ -39,7 +39,7 @@
 
 
 
-<meta property="og:title" content="Find best matching IMGT reference alleles for TCR V and J gene segments — attach_imgt_alleles" />
+<meta property="og:title" content="Find best matching IMGT reference alleles for TCR V and J gene segments — tcr_attach_imgt_alleles" />
 <meta property="og:description" content="Entries from seq are made unique and are matched against reference alleles in imgt_ref.
 If names are provided to seq (or respective V and J columns in case of a data frame) matching will be
 quicker as possibles alleles are initially narrowed down by string matching." />
@@ -119,7 +119,7 @@ quicker as possibles alleles are initially narrowed down by string matching." />
     <div class="page-header">
     <h1>Find best matching IMGT reference alleles for TCR V and J gene segments</h1>
     
-    <div class="hidden name"><code>attach_imgt_alleles.Rd</code></div>
+    <div class="hidden name"><code>tcr_attach_imgt_alleles.Rd</code></div>
     </div>
 
     <div class="ref-description">
@@ -128,7 +128,7 @@ If names are provided to seq (or respective V and J columns in case of a data fr
 quicker as possibles alleles are initially narrowed down by string matching.</p>
     </div>
 
-    <pre class="usage"><span class='fu'>attach_imgt_alleles</span><span class='op'>(</span>
+    <pre class="usage"><span class='fu'>tcr_attach_imgt_alleles</span><span class='op'>(</span>
   <span class='va'>seq</span>,
   <span class='va'>imgt_ref</span>,
   pick.by <span class='op'>=</span> <span class='st'>"alignment"</span>,
@@ -146,7 +146,7 @@ a named vector of consensus sequences, named by V and J segments, separated by "
     </tr>
     <tr>
       <th>imgt_ref</th>
-      <td><p>IMGT reference data frame created with igsc::imgt_tcr_segment_prep or a named vector of sequences and respective allele names;
+      <td><p>IMGT reference data frame created with igsc::tcr_prep_imgt_segments or a named vector of sequences and respective allele names;
 e.g. stats::setNames(imgt_ref$seq.nt, imgt_ref$Allele)</p></td>
     </tr>
     <tr>
@@ -171,15 +171,15 @@ random is intended to speed up the process for testing or when exact IMGT allele
     <h2 class="hasAnchor" id="examples"><a class="anchor" href="#examples"></a>Examples</h2>
     <pre class="examples"><span class='r-in'><span class='kw'>if</span> <span class='op'>(</span><span class='cn'>FALSE</span><span class='op'>)</span> <span class='op'>{</span></span>
 <span class='r-in'><span class='va'>imgt_ref</span> <span class='op'>&lt;-</span> <span class='fu'><a href='https://rdrr.io/r/base/readRDS.html'>readRDS</a></span><span class='op'>(</span><span class='fu'><a href='https://rdrr.io/r/base/system.file.html'>system.file</a></span><span class='op'>(</span><span class='st'>"extdata"</span>, <span class='st'>"IMGT_ref/human/hs.rds"</span>, package <span class='op'>=</span> <span class='st'>"igsc"</span><span class='op'>)</span><span class='op'>)</span></span>
-<span class='r-in'><span class='va'>ata</span> <span class='op'>&lt;-</span> <span class='fu'>attach_imgt_alleles</span><span class='op'>(</span>seq <span class='op'>=</span> <span class='va'>cl_long</span>, imgt_ref <span class='op'>=</span> <span class='va'>imgt_ref</span>, pick.by <span class='op'>=</span> <span class='st'>"random"</span>, lapply_fun <span class='op'>=</span> <span class='va'>lapply</span><span class='op'>)</span></span>
+<span class='r-in'><span class='va'>ata</span> <span class='op'>&lt;-</span> <span class='fu'>tcr_attach_imgt_alleles</span><span class='op'>(</span>seq <span class='op'>=</span> <span class='va'>cl_long</span>, imgt_ref <span class='op'>=</span> <span class='va'>imgt_ref</span>, pick.by <span class='op'>=</span> <span class='st'>"random"</span>, lapply_fun <span class='op'>=</span> <span class='va'>lapply</span><span class='op'>)</span></span>
 <span class='r-in'><span class='va'>cl_long</span> <span class='op'>&lt;-</span></span>
 <span class='r-in'><span class='fu'>dplyr</span><span class='fu'>::</span><span class='fu'><a href='https://rdrr.io/pkg/dplyr/man/mutate-joins.html'>left_join</a></span><span class='op'>(</span><span class='va'>cl_long</span>, <span class='va'>ata</span>, by <span class='op'>=</span> <span class='fu'><a href='https://rdrr.io/r/base/c.html'>c</a></span><span class='op'>(</span><span class='st'>"consensus_seq_cr"</span> <span class='op'>=</span> <span class='st'>"seq"</span><span class='op'>)</span><span class='op'>)</span> <span class='op'>%&gt;%</span></span>
 <span class='r-in'><span class='fu'>tidyr</span><span class='fu'>::</span><span class='fu'><a href='https://rdrr.io/pkg/tidyr/man/separate.html'>separate</a></span><span class='op'>(</span><span class='va'>VJ_IMGT</span>, into <span class='op'>=</span> <span class='fu'><a href='https://rdrr.io/r/base/c.html'>c</a></span><span class='op'>(</span><span class='st'>"V_imgt"</span>, <span class='st'>"J_imgt"</span><span class='op'>)</span>, sep <span class='op'>=</span> <span class='st'>"___"</span><span class='op'>)</span></span>
 <span class='r-in'></span>
 <span class='r-in'><span class='co'>## or pass vector, named or unnamed</span></span>
-<span class='r-in'><span class='va'>ata</span> <span class='op'>&lt;-</span> <span class='fu'>attach_imgt_alleles</span><span class='op'>(</span>seq <span class='op'>=</span> <span class='va'>cl_long</span><span class='op'>$</span><span class='va'>consensus_seq_cr</span>, imgt_ref <span class='op'>=</span> <span class='va'>imgt_ref</span>, pick.by <span class='op'>=</span> <span class='st'>"random"</span>, lapply_fun <span class='op'>=</span> <span class='va'>lapply</span><span class='op'>)</span></span>
+<span class='r-in'><span class='va'>ata</span> <span class='op'>&lt;-</span> <span class='fu'>tcr_attach_imgt_alleles</span><span class='op'>(</span>seq <span class='op'>=</span> <span class='va'>cl_long</span><span class='op'>$</span><span class='va'>consensus_seq_cr</span>, imgt_ref <span class='op'>=</span> <span class='va'>imgt_ref</span>, pick.by <span class='op'>=</span> <span class='st'>"random"</span>, lapply_fun <span class='op'>=</span> <span class='va'>lapply</span><span class='op'>)</span></span>
 <span class='r-in'></span>
-<span class='r-in'><span class='va'>ata</span> <span class='op'>&lt;-</span> <span class='fu'>attach_imgt_alleles</span><span class='op'>(</span>seq <span class='op'>=</span> <span class='fu'>stats</span><span class='fu'>::</span><span class='fu'><a href='https://rdrr.io/r/stats/setNames.html'>setNames</a></span><span class='op'>(</span>object <span class='op'>=</span> <span class='va'>cl_long</span><span class='op'>$</span><span class='va'>consensus_seq_cr</span>, nm <span class='op'>=</span> <span class='fu'><a href='https://rdrr.io/r/base/paste.html'>paste0</a></span><span class='op'>(</span><span class='va'>cl_long</span><span class='op'>$</span><span class='va'>V_cr</span>, <span class='st'>'___'</span>, <span class='va'>cl_long</span><span class='op'>$</span><span class='va'>J_cr</span><span class='op'>)</span><span class='op'>)</span>,</span>
+<span class='r-in'><span class='va'>ata</span> <span class='op'>&lt;-</span> <span class='fu'>tcr_attach_imgt_alleles</span><span class='op'>(</span>seq <span class='op'>=</span> <span class='fu'>stats</span><span class='fu'>::</span><span class='fu'><a href='https://rdrr.io/r/stats/setNames.html'>setNames</a></span><span class='op'>(</span>object <span class='op'>=</span> <span class='va'>cl_long</span><span class='op'>$</span><span class='va'>consensus_seq_cr</span>, nm <span class='op'>=</span> <span class='fu'><a href='https://rdrr.io/r/base/paste.html'>paste0</a></span><span class='op'>(</span><span class='va'>cl_long</span><span class='op'>$</span><span class='va'>V_cr</span>, <span class='st'>'___'</span>, <span class='va'>cl_long</span><span class='op'>$</span><span class='va'>J_cr</span><span class='op'>)</span><span class='op'>)</span>,</span>
 <span class='r-in'>imgt_ref <span class='op'>=</span> <span class='va'>imgt_ref</span>, pick.by <span class='op'>=</span> <span class='st'>"random"</span>, lapply_fun <span class='op'>=</span> <span class='va'>lapply</span><span class='op'>)</span></span>
 <span class='r-in'><span class='op'>}</span></span>
 </pre>

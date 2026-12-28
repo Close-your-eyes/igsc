@@ -23,6 +23,7 @@
   "TSP",
   "collapse",
   "crayon",
+  "fansi",
   "forcats",
   "fst",
   "ggbeeswarm",
@@ -43,6 +44,7 @@
   "seriation",
   "stringdist",
   "tidyjson",
+  "withr",
   "xml2"
 )
 

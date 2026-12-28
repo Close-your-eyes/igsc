@@ -61,12 +61,12 @@ cl_long <- igsc::read_cellranger_outs(vdj_path)
 ## Attach the best matching allele from IMGT
 ```{r }
 # optional:
-# imgt_ref <- igsc::imgt_tcr_segment_prep()
-# see ?igsc::imgt_tcr_segment_prep()
+# imgt_ref <- igsc::tcr_prep_imgt_segments()
+# see ?igsc::tcr_prep_imgt_segments()
 imgt_ref <- readRDS(system.file("extdata", "IMGT_ref/human/hs.rds", package = "igsc"))
 # for mouse: imgt_ref <- readRDS(system.file("extdata", "IMGT_ref/mouse/mm.rds", package = "igsc"))
 
-ata <- igsc::attach_imgt_alleles(seq = cl_long, imgt_ref = imgt_ref, pick.by = "random", lapply_fun = parallel::mclapply, mc.cores = 4)
+ata <- igsc::tcr_attach_imgt_alleles(seq = cl_long, imgt_ref = imgt_ref, pick.by = "random", lapply_fun = parallel::mclapply, mc.cores = 4)
 # better set pick.by = "alignment" if you are serious about the results
 cl_long <-
   dplyr::left_join(cl_long, ata, by = c("consensus_seq_cr" = "seq")) %>%
@@ -139,12 +139,12 @@ Now everything is set up to systematically align IMGT TCR reference gene segment
 top_expanded_clonotypes <- sort(table(cl[["cl_wide"]]$cl_name), decreasing = T)
 head(top_expanded_clonotypes)
 # use the TCR that has been detected in most single cell transcriptomes
-# check the documentation of align_imgt_ref_to_TCR_seq to understand the inputs
-align_list_TRA <- align_imgt_ref_to_TCR_seq(chain = "TRA", TCR = setNames(names(top_expanded_clonotypes)[1], "cl_name"), cl_wide = cl[["cl_wide"]], cl_long = cl[["cl_long"]], imgt_ref = imgt_ref)
-align_list_TRB <- igsc::align_imgt_ref_to_TCR_seq(chain = "TRB", TCR = setNames(names(top_expanded_clonotypes)[1], "cl_name"), cl_wide = cl[["cl_wide"]], cl_long = cl[["cl_long"]], imgt_ref = imgt_ref)
+# check the documentation of tcr_align_imgt_ref to understand the inputs
+align_list_TRA <- tcr_align_imgt_ref(chain = "TRA", TCR = setNames(names(top_expanded_clonotypes)[1], "cl_name"), cl_wide = cl[["cl_wide"]], cl_long = cl[["cl_long"]], imgt_ref = imgt_ref)
+align_list_TRB <- igsc::tcr_align_imgt_ref(chain = "TRB", TCR = setNames(names(top_expanded_clonotypes)[1], "cl_name"), cl_wide = cl[["cl_wide"]], cl_long = cl[["cl_long"]], imgt_ref = imgt_ref)
 ```
 
-The output of align_imgt_ref_to_TCR_seq contains several plots and sequence information.
+The output of tcr_align_imgt_ref contains several plots and sequence information.
 ```{r, fig.width=8, fig.height=4}
 names(align_list_TRA)
 # this plot shows how many different unique sequences existed in cl_long for this TCR; source column is consensus_seq_cr

@@ -17,5 +17,5 @@
 }
 \description{
 Print a compact summary and the complete amino-acid sequence of an object
-returned by \code{\link[=build_tcr_protein]{build_tcr_protein()}}.
+returned by \code{\link[=tcr_build_protein]{tcr_build_protein()}}.
 }

@@ -57,7 +57,7 @@ xstringset_print <- function(set,
       ref <- compare_seq_df_wide_args[["ref"]]
       compare_seq_df_wide_args[["ref"]] <- NULL
     }
-    type <- guess_type2(df[,1,drop=T]) # known from igsc:::xstringset_to_df
+    type <- igsc:::guess_type2(df[,1,drop=T]) # known from igsc:::xstringset_to_df
     df <- Gmisc::fastDoCall(compare_seq_df_wide,
                             args = c(list(df = df, ref = ref), compare_seq_df_wide_args))
 
@@ -154,6 +154,120 @@ xstringset_print <- function(set,
   cat(paste(" "), "\n")
   cat(paste(" "), "\n")
 
-  invisible(set)
+  message("use xstringset_save_html or xstringset_save_ansi to save results to file.")
 
+  invisible(set)
+}
+
+
+
+
+#' Save XStringSet alignment as an HTML file
+#'
+#' Captures the output of \code{\link{xstringset_print}} and saves it
+#' as a self-contained HTML file, preserving colors, spacing,
+#' sequence alignment and position indicators.
+#'
+#' @param ... Arguments passed to \code{\link{xstringset_print}}.
+#' @param file Character string specifying the output file path.
+#'   If the file name does not end in `.html`, the suffix is appended.
+#'
+#' @returns Path to the saved HTML file, invisibly.
+#' @seealso \code{\link{xstringset_print}}
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' xstringset_save_html(msaln, ref = "GZMB",
+#'                 print_pos_end = TRUE, file = "alignment")
+#' }
+xstringset_save_html <- function(..., file) {
+
+  igsc:::.ensure_packages(c("fansi", "withr"))
+
+  if (!grepl("\\.html$", file, ignore.case = TRUE)) {
+    file <- paste0(file, ".html")
+  }
+
+  out <- withr::with_options(
+    list(
+      crayon.enabled = TRUE,
+      crayon.colors = 256,
+      cli.num_colors = 256
+    ),
+    capture.output(xstringset_print(...))
+  )
+
+  out <- fansi::sgr_to_html(fansi::html_esc(out))
+
+  writeLines(
+    c(
+      "<!DOCTYPE html>",
+      "<html>",
+      "<head>",
+      '<meta charset="UTF-8">',
+      "<style>",
+      "pre {",
+      "  font-family: Menlo, Consolas, monospace;",
+      "  font-size: 13px;",
+      "  white-space: pre;",
+      "  font-variant-ligatures: none;",
+      "}",
+      "</style>",
+      "</head>",
+      "<body>",
+      paste0("<pre>", paste(out, collapse = "\n"), "</pre>"),
+      "</body>",
+      "</html>"
+    ),
+    con = file
+  )
+
+  invisible(file)
+}
+
+
+#' Save XStringSet alignment as an ANSI text file
+#'
+#' Captures the output of \code{\link{xstringset_print}} and saves it
+#' as a text file containing ANSI escape codes, preserving colors,
+#' spacing, sequence alignment and position indicators.
+#'
+#' The file can be displayed in an ANSI-compatible terminal using
+#' the shell command \code{cat}.
+#'
+#' @param ... Arguments passed to \code{\link{xstringset_print}}.
+#' @param file Character string specifying the output file path.
+#'   If the file name does not end in `.ansi`, the suffix is appended.
+#'
+#' @returns Path to the saved ANSI file, invisibly.
+#' @seealso \code{\link{xstringset_print}}, \code{\link{xstringset_save_html}}
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' xstringset_save_html_ansi(msaln, ref = "GZMB",
+#'                      print_pos_end = TRUE, file = "alignment.ansi")
+#' # in terminal use cat alignment.ansi to show results
+#' }
+xstringset_save_html_ansi <- function(..., file) {
+
+  igsc:::.ensure_package(c("withr"))
+
+  if (!grepl("\\.ansi$", file, ignore.case = TRUE)) {
+    file <- paste0(file, ".ansi")
+  }
+
+  out <- withr::with_options(
+    list(
+      crayon.enabled = TRUE,
+      crayon.colors = 256,
+      cli.num_colors = 256
+    ),
+    capture.output(xstringset_print(...))
+  )
+
+  writeLines(out, con = file)
+
+  invisible(file)
 }

@@ -215,8 +215,8 @@ align_sequences_clusterwise <- function(
   }
   input_type <- c("DNA", "RNA", "AA")[
     vapply(c("DNAStringSet", "RNAStringSet", "AAStringSet"),
-           function(cls) methods::is(seqs, cls), logical(1))
-  ]
+           function(cls) methods::is(seqs, cls), logical(1))]
+
   if (length(input_type)) {
     if (!is.null(seq_type) && seq_type != input_type) {
       fail("seq_type conflicts with the input's ", input_type, "StringSet class.")
@@ -283,7 +283,7 @@ align_sequences_clusterwise <- function(
   }
 
 
-  plot_alignment <- function(x, label, id = NULL) {
+  plot_alignment <- function(x, label, id = NULL, total) {
     # Local column IDs avoid assumptions about the caller's sequence names.
     # wide <- as.data.frame(as.list(unname(as.character(x))),
     #                       stringsAsFactors = FALSE)
@@ -300,7 +300,7 @@ align_sequences_clusterwise <- function(
       )
       pp <- plot_helpers$aln_plot(long)
       if (!is.null(id)) {
-        pp <- pp + ggplot2::labs(title = paste0("cluster ", id, ", n = ", length(x)))
+        pp <- pp + ggplot2::labs(title = paste0("cluster ", id, ", n = ", length(x), "/", total))
       }
       return(pp)
     })
@@ -367,7 +367,7 @@ align_sequences_clusterwise <- function(
 
   clustaln_plots <- if (make_plots) {
     lapply(names(clustalns), function(id) {
-      plot_alignment(clustalns[[id]], paste0("Plot of cluster ", id), id)
+      plot_alignment(clustalns[[id]], paste0("Plot of cluster ", id), id, total = length(seqs))
     })
   } else NULL
   if (make_plots) names(clustaln_plots) <- names(clustalns)
@@ -378,7 +378,7 @@ align_sequences_clusterwise <- function(
     consensus(clustalns[[id]], consensus_thresh, paste0("Consensus of cluster ", id))
   })
   consensuses <- constructor(vapply(cons, function(x) as.character(x)[1L], character(1)))
-  names(consensuses) <- paste0("cluster_", names(clustalns))
+  names(consensuses) <- names(clustalns) #paste0("cluster_", names(clustalns))
   consensuses <- consensuses[order(Biostrings::width(consensuses), decreasing = TRUE)]
   consensaln <- align(consensuses, "Alignment of cluster consensuses")
 

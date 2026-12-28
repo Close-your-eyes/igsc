@@ -148,6 +148,7 @@ global_vars <- c(
   "samples",
   "seq.name",
   "seq.nt",
+  "seq_nt",
   "seq2",
   "seqname",
   "seqname2",

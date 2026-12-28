@@ -53,7 +53,6 @@ hla_df_from_xml <- function(file_path,
 
   igsc:::.ensure_packages("xml2")
 
-
   if (length(file_path) != 1L || is.na(file_path) || !nzchar(file_path)) {
     stop("`file_path` must be a single, non-empty path.", call. = FALSE)
   }
@@ -71,7 +70,7 @@ hla_df_from_xml <- function(file_path,
   lapply_fun <- match.fun(lapply_fun)
   document <- read_hla_xml(file_path)
 
-  alleles <- xml2::xml_find_all(document, ".//*[local-name() = 'allele']")
+  alleles <- xml2::xml_find_all(document, ".//*[local-name() = 'allele']", ns = character())
 
   if (!length(alleles)) {
     stop("The XML document contains no allele nodes.", call. = FALSE)
@@ -93,7 +92,7 @@ hla_df_from_xml <- function(file_path,
   rownames(df) <- NULL
 
   if (rm_hgg_entries) {
-    df <- df |> dplyr::filter(!grepl("^HGG", g_group))
+    df <- dplyr::filter(df, !grepl("^HGG", g_group))
   }
 
   # Normalize to four allele fields while preserving expression suffixes,
@@ -123,7 +122,7 @@ hla_df_from_xml <- function(file_path,
     df$p_group[replace_p] <- df$allele_protein[replace_p]
   }
 
-  df$seq_Exon2_3 <- extract_cds(df, exons = c(2,3))
+  df$seq_Exon2_3 <- hla_get_cds(df, exons = c(2,3))
   df$seq_length_Exon2_3 <- nchar(df$seq_Exon2_3)
 
   minus_genes <- c("B", "C", "DMA", "DMB", "DOA", "DOB", "DPA1",
@@ -230,34 +229,21 @@ read_child <- function(x) {
     return(NULL)
   }
 
-  sequence_node <- xml2::xml_find_first(
-    x,
-    "./*[local-name() = 'sequence']"
-  )
+  sequence_node <- xml2::xml_find_first(x, "./*[local-name() = 'sequence']", ns = character())
 
   if (is_xml_missing(sequence_node)) {
     sequence <- NA_character_
     features <- list()
   } else {
-    nucleotide_node <- xml2::xml_find_first(
-      sequence_node,
-      "./*[local-name() = 'nucsequence']"
-    )
+    nucleotide_node <- xml2::xml_find_first(sequence_node, "./*[local-name() = 'nucsequence']", ns = character())
 
     sequence <- if (is_xml_missing(nucleotide_node)) {
       NA_character_
     } else {
-      gsub(
-        "[[:space:]]+",
-        "",
-        xml2::xml_text(nucleotide_node)
-      )
+      gsub("[[:space:]]+", "", xml2::xml_text(nucleotide_node))
     }
 
-    features <- xml2::xml_find_all(
-      sequence_node,
-      "./*[local-name() = 'feature']"
-    )
+    features <- xml2::xml_find_all(sequence_node, "./*[local-name() = 'feature']", ns = character())
   }
 
   result <- data.frame(
@@ -271,15 +257,10 @@ read_child <- function(x) {
   if (length(features)) {
     feature_names <- xml2::xml_attr(features, "name")
 
-    keep <- !is.na(feature_names) &
-      feature_names != "Translation"
+    keep <- !is.na(feature_names) & feature_names != "Translation"
 
     features <- features[keep]
-    feature_names <- gsub(
-      "[[:space:]]+",
-      "",
-      feature_names[keep]
-    )
+    feature_names <- gsub("[[:space:]]+", "", feature_names[keep])
 
     for (i in seq_along(features)) {
       # Keep the first occurrence if a feature name is duplicated.
@@ -295,7 +276,7 @@ read_child <- function(x) {
 
 
 read_hla_group <- function(allele_node, group_name) {
-  node <- xml2::xml_find_first(allele_node, sprintf("./*[local-name() = '%s']", group_name))
+  node <- xml2::xml_find_first(allele_node, sprintf("./*[local-name() = '%s']", group_name), ns = character())
 
   if (is_xml_missing(node)) {
     return("None")
@@ -320,7 +301,14 @@ read_hla_group <- function(allele_node, group_name) {
 
 
 read_feature_bounds <- function(feature) {
-  coordinates <- xml2::xml_find_first(feature, "./*[local-name() = 'coordinates']")
+  coordinates <- xml2::xml_find_first(
+    feature, "./*[local-name() = 'SequenceCoordinates']", ns = character()
+  )
+  if (is_xml_missing(coordinates)) {
+    coordinates <- xml2::xml_find_first(
+      feature, "./*[local-name() = 'coordinates']", ns = character()
+    )
+  }
 
   if (is_xml_missing(coordinates)) {
     return(NA_character_)
@@ -432,14 +420,14 @@ is_xml_missing <- function(x) {
 #'   Exon2 = "10_15"
 #' )
 #'
-#' extract_cds(alleles)
+#' hla_get_cds(alleles)
 #'
-#' extract_cds(
+#' hla_get_cds(
 #'   alleles,
 #'   translate = TRUE,
 #'   no.init.codon = FALSE
 #' )
-extract_cds <- function(data,
+hla_get_cds <- function(data,
                         exons = NULL,
                         cds_start = NULL,
                         cds_end = NULL,

@@ -44,7 +44,7 @@ test_that("only the supplied minus-strand genes are reverse complemented", {
   expect_identical(result$Intron2[negative], rep("6_8", length(minus)))
   expect_identical(result$`5UTR`[negative], rep("12_12", length(minus)))
   expect_identical(result$Exon2[positive], rep("2_4", length(plus)))
-  expect_identical(extract_cds(result[negative, ], exons = c(3, 2)),
+  expect_identical(hla_get_cds(result[negative, ], exons = c(3, 2)),
                    result$seq_Exon2_3[negative])
   expect_identical(result$seq_length, rep(12L, nrow(result)))
   expect_identical(result$seq_length_Exon2_3, rep(6L, nrow(result)))

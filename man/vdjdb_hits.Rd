@@ -44,7 +44,7 @@ chains in both directions. Use \code{c(FALSE, TRUE)} for both.}
 BLOSUM62 is used by default; another matrix can be specified in
 \code{pairwiseAlignment_args}.}
 
-\item{lapply_fun}{Function with an \code{lapply()}-like interface, e.g. \code{\link[=lapply]{lapply()}},
+\item{lapply_fun}{Function with an \code{lapply()}-like interface, e.g. \code{\link[base:lapply]{base::lapply()}},
 \code{\link[pbapply:pblapply]{pbapply::pblapply()}} or \code{\link[parallel:mclapply]{parallel::mclapply()}}.}
 
 \item{pairwiseAlignment_args}{Named list of arguments passed to

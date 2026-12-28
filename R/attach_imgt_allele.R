@@ -15,10 +15,10 @@
 #'   names, or a character vector of nucleotide sequences. Character-vector
 #'   names, when present and non-missing, must contain a V and J name separated
 #'   by `"___"`.
-#' @param imgt_ref An IMGT reference data frame containing columns `seq.nt` and
-#'   `Allele`, or a named character vector whose values are reference nucleotide
+#' @param imgt_ref An IMGT reference data frame containing columns `seq_nt` and
+#'   `allele` (legacy column names are accepted), or a named character vector whose values are reference nucleotide
 #'   sequences and whose names are allele names. A data frame produced by
-#'   [imgt_tcr_segment_prep()] is suitable.
+#'   [tcr_prep_imgt_segments()] is suitable.
 #' @param pick.by Method used when multiple candidate alleles remain. Use
 #'   `"alignment"` to choose the allele with the highest local alignment score,
 #'   or `"random"` to sample a candidate. Random selection is faster and useful
@@ -43,7 +43,7 @@
 #'   "extdata", "IMGT_ref/human/hs.rds", package = "igsc"
 #' ))
 #'
-#' ata <- attach_imgt_alleles(
+#' ata <- tcr_attach_imgt_alleles(
 #'   seq = cl_long,
 #'   imgt_ref = imgt_ref,
 #'   pick.by = "random",
@@ -54,7 +54,7 @@
 #'   tidyr::separate(VJ_IMGT, into = c("V_imgt", "J_imgt"), sep = "___")
 #'
 #' # Alternatively, pass an unnamed vector.
-#' ata <- attach_imgt_alleles(
+#' ata <- tcr_attach_imgt_alleles(
 #'   seq = cl_long$consensus_seq_cr,
 #'   imgt_ref = imgt_ref,
 #'   pick.by = "random"
@@ -65,13 +65,13 @@
 #'   object = cl_long$consensus_seq_cr,
 #'   nm = paste0(cl_long$V_cr, "___", cl_long$J_cr)
 #' )
-#' ata <- attach_imgt_alleles(
+#' ata <- tcr_attach_imgt_alleles(
 #'   seq = named_seq,
 #'   imgt_ref = imgt_ref,
 #'   pick.by = "random"
 #' )
 #' }
-attach_imgt_alleles <- function(seq,
+tcr_attach_imgt_alleles <- function(seq,
                                 imgt_ref,
                                 pick.by = "alignment",
                                 lapply_fun = lapply,
@@ -111,10 +111,8 @@ attach_imgt_alleles <- function(seq,
 
 
   if (is.data.frame(imgt_ref)) {
-    if (any(!c("seq.nt", "Allele") %in% names(imgt_ref))) {
-      stop("imgt_ref data frame has to have a 'seq.nt' and 'Allele' column.")
-    }
-    ref_seq <- stats::setNames(imgt_ref$seq.nt, imgt_ref$Allele)
+    imgt_ref <- .imgt_reference_columns(imgt_ref, c("seq_nt", "allele"))
+    ref_seq <- stats::setNames(imgt_ref$seq_nt, imgt_ref$allele)
   } else if (is.character(imgt_ref)) {
     if (is.null(names(imgt_ref))) {
       stop("vector of sequences has to have names.")
@@ -187,5 +185,5 @@ attach_imgt_alleles <- function(seq,
     dists <- utils::adist(x, ref_al, ignore.case = T)
     min_val <- min(dists)
     return(unique(ref_al[which(dists == min_val)]))
-  })
+  }, simplify = FALSE)
 }
