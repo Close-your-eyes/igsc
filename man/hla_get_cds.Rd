@@ -78,7 +78,7 @@ is missing.
 
 When \code{exons = NULL}, missing trailing exon annotations are allowed.
 However, a missing exon from Exon2 through the highest available exon
-is treated as an internal gap and produces an error.
+is treated as an internal gap and returns \code{NA} for that row.
 }
 \examples{
 alleles <- data.frame(

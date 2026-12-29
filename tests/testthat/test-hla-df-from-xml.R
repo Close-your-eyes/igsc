@@ -73,3 +73,18 @@ test_that("the reverse complement option is validated and reports no matches", {
                  "0 minus-strand HLA alleles")
   expect_identical(result$seq, "AACCGGTTAGCA")
 })
+
+test_that("internal missing exons return NA while other rows are retained", {
+  alleles <- data.frame(
+    seq = rep("ATGAAATAA", 4L),
+    Exon1 = c("1_3", "1_3", NA_character_, "1_3"),
+    Exon2 = c(NA_character_, "4_6", "4_6", "4_6"),
+    Exon3 = c("7_9", "7_9", "7_9", NA_character_)
+  )
+  expect_identical(hla_get_cds(alleles),
+                   c(NA_character_, "ATGAAATAA", "AAATAA", "ATGAAA"))
+  expect_identical(hla_get_cds(alleles[, c("seq", "Exon1", "Exon3")]),
+                   c(NA_character_, NA_character_, NA_character_, "ATG"))
+  expect_identical(hla_get_cds(alleles, exons = c(1, 3)),
+                   c("ATGTAA", "ATGTAA", NA_character_, NA_character_))
+})

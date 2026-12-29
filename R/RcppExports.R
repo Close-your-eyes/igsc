@@ -41,3 +41,7 @@ revcomp_rcpp2 <- function(dna_strings, mode = "both") {
     .Call(`_igsc_revcomp_rcpp2`, dna_strings, mode)
 }
 
+write_fasta_cpp <- function(seqs, headers, connection, linewidth) {
+    invisible(.Call(`_igsc_write_fasta_cpp`, seqs, headers, connection, linewidth))
+}
+

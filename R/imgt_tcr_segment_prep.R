@@ -68,7 +68,7 @@ tcr_prep_imgt_segments <- function(organism = c("human", "mouse"),
 
   files <- list.files(path, "\\.fasta$", recursive = TRUE, full.names = TRUE)
   files <- files[!grepl("leader", basename(files))]
-  ts <- purrr::map_dfr(files, tibble::enframe(read_fasta(.x), name = "meta", value = "seq.nt"))
+  ts <- purrr::map_dfr(files, ~tibble::enframe(read_fasta(.x), name = "meta", value = "seq.nt"))
 
   ## Parse the IMGT header once; field 8 gives the first complete codon.
   meta <- stringr::str_split_fixed(ts$meta, stringr::fixed("|"), 15L)

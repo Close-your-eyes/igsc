@@ -140,6 +140,19 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// write_fasta_cpp
+void write_fasta_cpp(Rcpp::CharacterVector seqs, Rcpp::CharacterVector headers, SEXP connection, int linewidth);
+RcppExport SEXP _igsc_write_fasta_cpp(SEXP seqsSEXP, SEXP headersSEXP, SEXP connectionSEXP, SEXP linewidthSEXP) {
+BEGIN_RCPP
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type seqs(seqsSEXP);
+    Rcpp::traits::input_parameter< Rcpp::CharacterVector >::type headers(headersSEXP);
+    Rcpp::traits::input_parameter< SEXP >::type connection(connectionSEXP);
+    Rcpp::traits::input_parameter< int >::type linewidth(linewidthSEXP);
+    write_fasta_cpp(seqs, headers, connection, linewidth);
+    return R_NilValue;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_igsc_countOccurrencesInCpp", (DL_FUNC) &_igsc_countOccurrencesInCpp, 2},
@@ -152,6 +165,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_igsc_qual_stats_cpp", (DL_FUNC) &_igsc_qual_stats_cpp, 1},
     {"_igsc_revcomp_rcpp", (DL_FUNC) &_igsc_revcomp_rcpp, 1},
     {"_igsc_revcomp_rcpp2", (DL_FUNC) &_igsc_revcomp_rcpp2, 2},
+    {"_igsc_write_fasta_cpp", (DL_FUNC) &_igsc_write_fasta_cpp, 4},
     {NULL, NULL, 0}
 };
 

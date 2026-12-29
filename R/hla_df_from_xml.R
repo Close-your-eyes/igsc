@@ -409,7 +409,7 @@ is_xml_missing <- function(x) {
 #'
 #' When `exons = NULL`, missing trailing exon annotations are allowed.
 #' However, a missing exon from Exon2 through the highest available exon
-#' is treated as an internal gap and produces an error.
+#' is treated as an internal gap and returns `NA` for that row.
 #'
 #' @export
 #'
@@ -559,12 +559,7 @@ hla_get_cds <- function(data,
       missing_internal <- required_internal[!available[required_internal]]
 
       if (length(missing_internal)) {
-        stop(
-          "Missing internal exon coordinates in row ", i, ": ",
-          paste0("Exon", missing_internal, collapse = ", "),
-          ".",
-          call. = FALSE
-        )
+        return(NA_character_)
       }
     }
 
@@ -862,3 +857,100 @@ read_child_legacy <- function(x) {
     return(NULL)
   })
 }
+
+
+#' Translate unique HLA protein sequences from XML
+#'
+#' Extracts coding DNA sequences (CDS) from an HLA XML file, translates
+#' them into amino acid sequences, and identifies unique combinations
+#' of HLA protein allele names and protein sequences.
+#'
+#' @param hla_xml_path A character string specifying the path to the HLA
+#'   XML file.
+#' @param savepath A character string specifying the optional output file
+#'   path. Supported file formats are RDS (`.rds`) and TSV (`.tsv`).
+#'   If no file extension is provided, `.rds` is appended automatically.
+#'   Defaults to `NULL`, in which case no file is saved.
+#'
+#' @details
+#' Only alleles with non-missing sequences for exons 1 through 4 are
+#' retained. Missing CDS and duplicate CDS–allele combinations are removed
+#' before translation. Incomplete terminal codons are trimmed.
+#'
+#' @return A data frame containing the following columns:
+#' \describe{
+#'   \item{allele_protein}{HLA protein-level allele name.}
+#'   \item{protein}{Translated amino acid sequence.}
+#' }
+#' Each row represents a unique combination of allele name and protein
+#' sequence.
+#'
+#' @examples
+#' \dontrun{
+#' hla_translate_unique_protein("hla.xml")
+#' hla_translate_unique_protein("hla.xml", savepath = "hla_proteins.rds")
+#' hla_translate_unique_protein("hla.xml", savepath = "hla_proteins.tsv")
+#'
+#' hla_translate_unique_protein("~/hla.xml.gz",
+#'                              savepath = "~/igsc/inst/extdata/hlaprotein.rds")
+#'
+#'   # |gene |mhc_class | n_exons|
+#'   # |:----|:---------|-------:|
+#'   # |A    |I         |       8|
+#'   # |B    |I         |       8|
+#'   # |C    |I         |       8|
+#'   # |E    |I         |       8|
+#'   # |F    |I         |       7|
+#'   # |G    |I         |       6|
+#'   # |DRB1 |II        |       6|
+#'   # |DRB3 |II        |       6|
+#'   # |DRB4 |II        |       6|
+#'   # |DRB5 |II        |       6|
+#'   # |DQB1 |II        |       6|
+#'   # |DMB  |II        |       6|
+#'   # |DOB  |II        |       6|
+#'   # |DPB1 |II        |       5|
+#'   # |DMA  |II        |       5|
+#'   # |DOA  |II        |       5|
+#'   # |DRA  |II        |       4|
+#'   # |DPA1 |II        |       4|
+#'   # |DQA1 |II        |       4|
+#'}
+#' @export
+hla_translate_unique_protein <- function(hla_xml_path,
+                                         savepath = NULL) {
+
+  hla <- hla_df_from_xml(hla_xml_path)
+
+  hla <- dplyr::filter(hla, !is.na(Exon1) & !is.na(Exon2) & !is.na(Exon3) & !is.na(Exon4))
+  hla$cds <- hla_get_cds(hla)
+
+  hla <- hla |>
+    tidyr::drop_na(cds) |>
+    dplyr::distinct(cds, allele_protein)
+  hla$protein <- translate2(hla$cds, incomplete = "trim")
+
+  hla <- dplyr::distinct(hla, allele_protein, protein)
+
+  if (!is.null(savepath)) {
+    ext <- tolower(tools::file_ext(savepath))
+
+    if (ext == "") {
+      savepath <- paste0(savepath, ".rds")
+      ext <- "rds"
+    }
+
+    switch(
+      ext,
+      rds = brathering::saverds2(hla, savepath, compression = 9),
+      tsv = vroom::vroom_write(hla, savepath),
+      stop(
+        sprintf("Unsupported file extension '.%s'. Use '.rds' or '.tsv'.", ext),
+        call. = FALSE
+      )
+    )
+  }
+
+  return(hla)
+}
+
