@@ -9,40 +9,61 @@ pick_randomNames(
   names_to_avoid = NULL,
   max_iter = 500,
   min_name_nchar = 3,
-  avoid_chars = c(" ", "-", "'", ",", ";"),
+  avoid_chars = NULL,
   randomNames_args = list(which.names = "first"),
-  number_duplicates = F,
-  number_duplicates_pad = T
+  number_duplicates = FALSE,
+  number_duplicates_pad = TRUE,
+  letters_only = TRUE
 )
 }
 \arguments{
-\item{n}{numeric (integer) of how many unique names to return}
+\item{n}{Numeric (integer) of how many unique names to return.}
 
-\item{names_to_avoid}{a vector of names to avoid}
+\item{names_to_avoid}{A vector of names to avoid.}
 
-\item{max_iter}{maximum number of while-loop iterations to avoid an infinite loop}
+\item{max_iter}{Maximum number of while-loop iterations to avoid an infinite loop.}
 
-\item{min_name_nchar}{min length of name returned by randomNames}
+\item{min_name_nchar}{Minimum length of name returned by randomNames.}
 
-\item{avoid_chars}{character vector of forbidden characters in names or NULL;}
+\item{avoid_chars}{Optional character vector of literal forbidden characters
+or substrings, or \code{NULL} for no additional restrictions. Retained for
+compatibility: if explicitly supplied without \code{letters_only},
+letters-only filtering is disabled.}
 
-\item{randomNames_args}{arguments to randomNames::randomNames}
+\item{randomNames_args}{Arguments to \code{randomNames::randomNames()}.}
 
-\item{number_duplicates}{allow duplicate names first, then make them unique by
-trailing numbers}
+\item{number_duplicates}{Allow duplicate names first, then make them unique
+by appending numbers. Requires \code{letters_only = FALSE}.}
 
-\item{number_duplicates_pad}{pad trailing number with brathering::pad_num_in_str
-reject names with one or more of these characters}
+\item{number_duplicates_pad}{Pad trailing numbers with
+\code{brathering::pad_num_in_str()}.}
+
+\item{letters_only}{Logical. If \code{TRUE} (the default), accept only
+Unicode letters (including accented letters). Spaces, hyphens,
+apostrophes, digits and all other symbols
+are not permitted. If \code{FALSE}, names may contain these characters
+unless explicitly prohibited by \code{avoid_chars}.}
 }
 \value{
-a vector of n unique random names
+A character vector of \code{n} unique random names.
 }
 \description{
 The randomNames function from randomNames does not necessarily provide unique names (https://github.com/CenterForAssessment/randomNames/issues/55).
 Hence this function has been written to fix that issue as elegant as possible.
 }
+\details{
+Letters-only filtering applies to each entire sampled name before
+deduplication, without silently stripping non-letter characters.
+Full names joined by a non-letter separator (such as a space) require
+\code{letters_only = FALSE}. Numbered duplicate names also require
+\code{letters_only = FALSE}, because their suffixes contain digits.
+}
 \examples{
-pick_randomNames(n = 1000, names_to_avoid = c("Chris", "Diana", "Leonie"),
+pick_randomNames(n = 10, letters_only = TRUE,
+                 names_to_avoid = c("Chris", "Diana", "Leonie"),
                  randomNames_args = list(which.names = "first"))
-# grep("[[:digit:]]{1,2}$", names, value = T)
+pick_randomNames(n = 10, letters_only = FALSE,
+                 randomNames_args = list(which.names = "both",
+                                         name.order = "first.last",
+                                         name.sep = " "))
 }

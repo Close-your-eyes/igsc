@@ -3,90 +3,140 @@
 #' The randomNames function from randomNames does not necessarily provide unique names (https://github.com/CenterForAssessment/randomNames/issues/55).
 #' Hence this function has been written to fix that issue as elegant as possible.
 #'
-#' @param n numeric (integer) of how many unique names to return
-#' @param names_to_avoid a vector of names to avoid
-#' @param max_iter maximum number of while-loop iterations to avoid an infinite loop
-#' @param min_name_nchar min length of name returned by randomNames
-#' @param avoid_chars character vector of forbidden characters in names or NULL;
-#' @param randomNames_args arguments to randomNames::randomNames
-#' @param number_duplicates allow duplicate names first, then make them unique by
-#' trailing numbers
-#' @param number_duplicates_pad pad trailing number with brathering::pad_num_in_str
-#' reject names with one or more of these characters
-#' @return a vector of n unique random names
+#' @param n Numeric (integer) of how many unique names to return.
+#' @param names_to_avoid A vector of names to avoid.
+#' @param max_iter Maximum number of while-loop iterations to avoid an infinite loop.
+#' @param min_name_nchar Minimum length of name returned by randomNames.
+#' @param avoid_chars Optional character vector of literal forbidden characters
+#'   or substrings, or `NULL` for no additional restrictions. Retained for
+#'   compatibility: if explicitly supplied without `letters_only`,
+#'   letters-only filtering is disabled.
+#' @param randomNames_args Arguments to `randomNames::randomNames()`.
+#' @param number_duplicates Allow duplicate names first, then make them unique
+#'   by appending numbers. Requires `letters_only = FALSE`.
+#' @param number_duplicates_pad Pad trailing numbers with
+#'   `brathering::pad_num_in_str()`.
+#' @param letters_only Logical. If `TRUE` (the default), accept only
+#'   Unicode letters (including accented letters). Spaces, hyphens,
+#'   apostrophes, digits and all other symbols
+#'   are not permitted. If `FALSE`, names may contain these characters
+#'   unless explicitly prohibited by `avoid_chars`.
+#'
+#' @details
+#' Letters-only filtering applies to each entire sampled name before
+#' deduplication, without silently stripping non-letter characters.
+#' Full names joined by a non-letter separator (such as a space) require
+#' `letters_only = FALSE`. Numbered duplicate names also require
+#' `letters_only = FALSE`, because their suffixes contain digits.
+#'
+#' @return A character vector of `n` unique random names.
 #' @export
 #'
 #' @examples
-#' pick_randomNames(n = 1000, names_to_avoid = c("Chris", "Diana", "Leonie"),
+#' pick_randomNames(n = 10, letters_only = TRUE,
+#'                  names_to_avoid = c("Chris", "Diana", "Leonie"),
 #'                  randomNames_args = list(which.names = "first"))
-#' # grep("[[:digit:]]{1,2}$", names, value = T)
+#' pick_randomNames(n = 10, letters_only = FALSE,
+#'                  randomNames_args = list(which.names = "both",
+#'                                          name.order = "first.last",
+#'                                          name.sep = " "))
 pick_randomNames <- function(n,
                              names_to_avoid = NULL,
                              max_iter = 500,
                              min_name_nchar = 3,
-                             avoid_chars = c(" ", "-", "'", ",", ";"),
+                             avoid_chars = NULL,
                              randomNames_args = list(which.names = "first"),
-                             number_duplicates = F,
-                             number_duplicates_pad = T) {
+                             number_duplicates = FALSE,
+                             number_duplicates_pad = TRUE,
+                             letters_only = TRUE) {
+
+  # Preserve older calls that explicitly supply a character blacklist.
+  if (missing(letters_only) && !missing(avoid_chars)) {
+    letters_only <- FALSE
+  }
+  if (!is.logical(letters_only) || length(letters_only) != 1L ||
+      is.na(letters_only)) {
+    stop("letters_only must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.logical(number_duplicates) || length(number_duplicates) != 1L ||
+      is.na(number_duplicates)) {
+    stop("number_duplicates must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (letters_only && number_duplicates) {
+    stop("Numbered duplicate names require letters_only = FALSE.",
+         call. = FALSE)
+  }
+  if (!is.null(avoid_chars) && !is.character(avoid_chars)) {
+    stop("avoid_chars must be a character vector or NULL.", call. = FALSE)
+  }
+  avoid_chars <- avoid_chars[!is.na(avoid_chars) & nzchar(avoid_chars)]
 
   igsc:::.ensure_packages(c("brathering", "randomNames"))
 
-  if ("which.names" %in% names(randomNames_args)) {
-    if (randomNames_args$which.names == "both") {
-      if ("name.sep" %in% names(randomNames_args)) {
-        sep <- randomNames_args$name.sep
-      } else {
-        sep <- formals(randomNames::randomNames)$name.sep
-      }
-      if (length(intersect(trimws(sep), avoid_chars)) > 0) {
-        collision <- intersect(trimws(sep), avoid_chars)
-        stop("name.sep and avoid_chars are colliding: ", collision, ". Please change name.sep or remove this character from avoid_chars.")
-      }
+  # Treat legacy exclusions as literal strings, not regular expressions.
+  has_forbidden <- function(x) {
+    Reduce(`|`, lapply(avoid_chars, function(ch) grepl(ch, x, fixed = TRUE)),
+           init = rep(FALSE, length(x)))
+  }
+
+  # Full names are impossible under letters-only filtering when the
+  # separator itself includes spaces, punctuation or other symbols.
+  which_names <- randomNames_args$which.names
+  if (is.null(which_names)) which_names <- formals(randomNames::randomNames)$which.names
+  if (identical(which_names, "both")) {
+    sep <- randomNames_args$name.sep
+    if (is.null(sep)) sep <- formals(randomNames::randomNames)$name.sep
+    if (letters_only && !grepl("\\A\\p{L}*\\z", sep, perl = TRUE)) {
+      stop("name.sep contains non-letter characters; use letters_only = FALSE for full names with separators.",
+           call. = FALSE)
+    }
+    if (any(has_forbidden(sep))) {
+      stop("name.sep contains a forbidden avoid_chars value. Change name.sep or avoid_chars.",
+           call. = FALSE)
     }
   }
 
-  names_to_avoid <- names_to_avoid[which(!is.na(names_to_avoid))]
-  names_to_avoid <- trimws(names_to_avoid)
-  names <- trimws(unique(Gmisc::fastDoCall(randomNames::randomNames, args = c(randomNames_args, list(n = n)))))
-  #names <- trimws(unique(randomNames::randomNames(n = n, ...)))
-  names <- names[which(!names %in% names_to_avoid)]
-  names <- names[sapply(names, nchar, simplify = T) >= min_name_nchar]
-  if (!is.null(avoid_chars)) {
-    names <- names[which(!grepl(paste(avoid_chars, collapse = "|"), names))]
-  }
+  names_to_avoid <- trimws(names_to_avoid[!is.na(names_to_avoid)])
 
-  iters <- 0
-  while (length(names) < n && iters <= max_iter) {
-    # if (number_duplicates) {
-    #   temp <- trimws(Gmisc::fastDoCall(randomNames::randomNames, args = c(randomNames_args,
-    #                                                                       list(n = n - length(names)))))
-    #   temp <- temp[which(!temp %in% c(names_to_avoid))]
-    # } else {
-    #   temp <- trimws(unique(Gmisc::fastDoCall(randomNames::randomNames, args = c(randomNames_args,
-    #                                                                              list(n = n - length(names))))))
-    #   temp <- temp[which(!temp %in% c(names_to_avoid, names))]
-    # }
-
-    temp <- trimws(unique(Gmisc::fastDoCall(randomNames::randomNames, args = c(randomNames_args,
-                                                                               list(n = n - length(names))))))
-    if (number_duplicates) {
-      temp <- temp[which(!temp %in% c(names_to_avoid))]
+  filter_names <- function(x) {
+    x <- as.character(x)
+    x <- x[!is.na(x)]
+    if (letters_only) {
+      # Absolute start/end anchors reject trailing line breaks as well.
+      # Unicode property L allows letters such as accented and non-Latin letters.
+      x <- x[grepl("\\A\\p{L}+\\z", x, perl = TRUE)]
     } else {
-      temp <- temp[which(!temp %in% c(names_to_avoid, names))]
+      x <- trimws(x)
     }
+    x <- x[nchar(x) >= min_name_nchar & nzchar(x) & !has_forbidden(x)]
+    unique(x[!x %in% names_to_avoid])
+  }
 
-    temp <- temp[sapply(temp, nchar, simplify = T) >= min_name_nchar]
-    if (!is.null(avoid_chars)) {
-      temp <- temp[which(!grepl(paste(avoid_chars, collapse = "|"), temp))]
-    }
+  sample_names <- function(size) {
+    filter_names(Gmisc::fastDoCall(
+      randomNames::randomNames,
+      args = c(randomNames_args, list(n = size))
+    ))
+  }
+
+  if (n == 0L) return(character())
+  names <- sample_names(n)
+  iters <- 0L
+  while (length(names) < n && iters < max_iter) {
+    temp <- sample_names(n - length(names))
+    if (!number_duplicates) temp <- temp[!temp %in% names]
     names <- c(names, temp)
-    iters <- iters + 1
+    iters <- iters + 1L
   }
 
   if (length(names) < n) {
-    stop(paste0("max_iter reached before n unique random names could be picked. ", length(names), " unique names were reached. Either increase max_iter or reduce stringency of name selection (more genders, more ethnicities etc.)."))
+    stop(paste0("max_iter reached before n unique random names could be picked. ",
+                length(names), " unique names were reached. Either increase ",
+                "max_iter or reduce stringency of name selection (more genders, ",
+                "more ethnicities etc.)."), call. = FALSE)
   }
 
+  names <- names[seq_len(n)]
   if (number_duplicates) {
     names <- make.unique(names, sep = "")
     if (number_duplicates_pad) {
