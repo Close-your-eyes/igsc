@@ -14,8 +14,9 @@
 #'   are accepted. J and C nucleotide records must include IMGT FASTA header
 #'   metadata, including the codon start in field 8.
 #' @param v_gene Character scalar. V gene or allele, e.g. `"TRBV7-9*01"`.
-#'   If a gene is given without an allele, a uniquely available `*01` allele is
-#'   preferred; otherwise a unique allele is required.
+#'   An exact allele call is retained. When allele selection is needed (including
+#'   closest-name fallback), `*01` is preferred whenever available; otherwise
+#'   the remaining selection must be unambiguous.
 #' @param j_gene Character scalar. J gene or allele, e.g. `"TRBJ2-7*01"`.
 #'   Allele selection follows the same rules as `v_gene`.
 #' @param cdr3 Character scalar. Complete amino-acid junction, including the
@@ -49,8 +50,9 @@
 #' \enumerate{
 #'   \item Resolve V, J, optional D and (if requested) C alleles, then check chain compatibility.
 #'     Missing alpha/beta V or J calls can fall back to a unique closest gene
-#'     name by edit distance, with a warning. This does not establish that the
-#'     substituted allele is the original allele.
+#'     name by edit distance, with a warning. If closest names are tied, a
+#'     unique gene with a `*01` allele is preferred. This does not establish
+#'     that the substituted allele is the original allele.
 #'   \item Retain the V sequence through the annotated FR3 conserved cysteine,
 #'     then exclude that cysteine so it is not duplicated by the input CDR3.
 #'   \item Use the translated J `seq_aa` when available, verifying it against
@@ -398,7 +400,7 @@ tcr_build_protein <- function(ref,
   x %in% c("F", "[F]", "(F)")
 }
 
-.tcr_closest_gene <- function(genes, query) {
+.tcr_closest_gene <- function(genes, query, preferred_genes = character()) {
   family_match <- regexpr("^(TRAV|TRBV|TRAJ|TRBJ)", query, perl = TRUE)
   if (family_match[[1L]] < 0L) return(NULL)
 
@@ -410,6 +412,8 @@ tcr_build_protein <- function(ref,
 
   distances <- as.integer(utils::adist(query, candidates))
   closest <- candidates[distances == min(distances)]
+  preferred <- closest[closest %in% preferred_genes]
+  if (length(preferred) == 1L) return(preferred[[1L]])
   if (length(closest) > 1L) {
     stop("No unique closest ", family, " gene segment for ", query,
          "; equally close matches are: ", paste(closest, collapse = ", "),
@@ -422,6 +426,7 @@ tcr_build_protein <- function(ref,
   query <- .tcr_clean_gene(query, segment)
   alleles <- toupper(as.character(ref$allele))
   genes <- toupper(as.character(ref$gene))
+  prefer_vj_01 <- segment %in% c("v_gene", "j_gene")
   inferred <- FALSE
   used_closest <- FALSE
   requested <- query
@@ -431,7 +436,7 @@ tcr_build_protein <- function(ref,
   } else {
     candidates <- which(genes == query)
     preferred <- candidates[alleles[candidates] == paste0(query, "*01")]
-    if (length(preferred) == 1L) {
+    if (length(preferred) == 1L || (prefer_vj_01 && length(preferred) > 0L)) {
       index <- preferred
       inferred <- TRUE
     } else if (length(candidates) == 1L) {
@@ -448,7 +453,12 @@ tcr_build_protein <- function(ref,
 
   if (!length(index)) {
     query_gene <- sub("\\*.*$", "", query)
-    closest_gene <- .tcr_closest_gene(genes, query_gene)
+    preferred_genes <- if (prefer_vj_01) {
+      genes[which(endsWith(alleles, "*01"))]
+    } else {
+      character()
+    }
+    closest_gene <- .tcr_closest_gene(genes, query_gene, preferred_genes)
     if (is.null(closest_gene)) {
       stop(segment, " was not found in the reference: ", query,
            call. = FALSE)
@@ -468,7 +478,9 @@ tcr_build_protein <- function(ref,
     }
     preferred <- candidates[alleles[candidates] == paste0(closest_gene, "*01")]
 
-    if (length(same_allele) == 1L) {
+    if (prefer_vj_01 && length(preferred) > 0L) {
+      index <- preferred
+    } else if (length(same_allele) == 1L) {
       index <- same_allele
     } else if (length(preferred) == 1L) {
       index <- preferred
@@ -686,6 +698,7 @@ tcr_build_protein <- function(ref,
 }
 
 .tcr_v_prefix <- function(ref, index, strict = TRUE) {
+
   v_protein <- as.character(ref$seq_aa[index])
   if (is.na(v_protein) || !nzchar(v_protein)) {
     stop("The selected V allele has no translated protein in the reference",

@@ -26,8 +26,9 @@ are accepted. J and C nucleotide records must include IMGT FASTA header
 metadata, including the codon start in field 8.}
 
 \item{v_gene}{Character scalar. V gene or allele, e.g. \code{"TRBV7-9*01"}.
-If a gene is given without an allele, a uniquely available \verb{*01} allele is
-preferred; otherwise a unique allele is required.}
+An exact allele call is retained. When allele selection is needed (including
+closest-name fallback), \verb{*01} is preferred whenever available; otherwise
+the remaining selection must be unambiguous.}
 
 \item{j_gene}{Character scalar. J gene or allele, e.g. \code{"TRBJ2-7*01"}.
 Allele selection follows the same rules as \code{v_gene}.}
@@ -103,8 +104,9 @@ J-C splice boundary when the constant region is included:
 \enumerate{
 \item Resolve V, J, optional D and (if requested) C alleles, then check chain compatibility.
 Missing alpha/beta V or J calls can fall back to a unique closest gene
-name by edit distance, with a warning. This does not establish that the
-substituted allele is the original allele.
+name by edit distance, with a warning. If closest names are tied, a
+unique gene with a \verb{*01} allele is preferred. This does not establish
+that the substituted allele is the original allele.
 \item Retain the V sequence through the annotated FR3 conserved cysteine,
 then exclude that cysteine so it is not duplicated by the input CDR3.
 \item Use the translated J \code{seq_aa} when available, verifying it against

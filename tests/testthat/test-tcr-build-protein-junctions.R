@@ -115,3 +115,51 @@ test_that("constant region can be omitted without constant reference rows", {
   expect_error(build(ref, include_constant = NA), "include_constant must be TRUE or FALSE")
   expect_output(print(variable), "V(D)J-only alpha TCR protein", fixed = TRUE)
 })
+
+test_that("V and J resolution prefers *01 when allele selection is needed", {
+  ref <- make_junction_test_ref()
+  other <- ref[1:2, ]
+  other$allele <- sub("\\*01$", "*02", other$allele)
+  other$meta <- sub("\\*01", "*02", other$meta)
+  ref <- rbind(other, ref)
+
+  selected <- tcr_build_protein(ref, "TRAV12-2", "TRAJ33", "CF")
+  expect_identical(unname(selected$segments[c("V", "J")]),
+                   c("TRAV12-2*01", "TRAJ33*01"))
+  explicit <- tcr_build_protein(ref, "TRAV12-2*02", "TRAJ33*02", "CF")
+  expect_identical(unname(explicit$segments[c("V", "J")]),
+                   c("TRAV12-2*02", "TRAJ33*02"))
+
+  expect_warning(v <- tcr_build_protein(ref, "TRAV12-3*02", "TRAJ33", "CF"),
+                 "using closest match TRAV12-2")
+  expect_identical(v$segments[["V"]], "TRAV12-2*01")
+  expect_warning(j <- tcr_build_protein(ref, "TRAV12-2", "TRAJ34*02", "CF"),
+                 "using closest match TRAJ33")
+  expect_identical(j$segments[["J"]], "TRAJ33*01")
+
+  no_01 <- ref[-c(3L, 4L), ]
+  p <- tcr_build_protein(no_01, "TRAV12-2", "TRAJ33", "CF")
+  expect_identical(unname(p$segments[c("V", "J")]),
+                   c("TRAV12-2*02", "TRAJ33*02"))
+})
+
+test_that("a unique *01 candidate breaks a closest V or J gene-name tie", {
+  ref <- make_junction_test_ref()
+  other <- ref[1:2, ]
+  other$gene <- c("TRAV12-3", "TRAJ34")
+  other$allele <- paste0(other$gene, "*02")
+  ref <- rbind(other, ref)
+
+  expect_warning(v <- tcr_build_protein(ref, "TRAV12-4", "TRAJ33", "CF"),
+                 "using closest match TRAV12-2")
+  expect_identical(v$segments[["V"]], "TRAV12-2*01")
+  expect_warning(j <- tcr_build_protein(ref, "TRAV12-2", "TRAJ35", "CF"),
+                 "using closest match TRAJ33")
+  expect_identical(j$segments[["J"]], "TRAJ33*01")
+
+  ref$allele[1:2] <- paste0(ref$gene[1:2], "*01")
+  expect_error(tcr_build_protein(ref, "TRAV12-4", "TRAJ33", "CF"),
+               "No unique closest TRAV")
+  expect_error(tcr_build_protein(ref, "TRAV12-2", "TRAJ35", "CF"),
+               "No unique closest TRAJ")
+})

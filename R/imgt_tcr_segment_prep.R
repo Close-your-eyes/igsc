@@ -51,7 +51,7 @@ tcr_prep_imgt_segments <- function(organism = c("human", "mouse"),
                                    path = NULL,
                                    collapse_positions = TRUE) {
 
-  igsc:::.ensure_packages(c("Biostrings", "pwalign", "openxlsx", "janitor"))
+  igsc:::.ensure_packages(c("Biostrings", "pwalign", "janitor"))
 
   if (!is.logical(collapse_positions) || length(collapse_positions) != 1L ||
       is.na(collapse_positions)) {
@@ -102,18 +102,14 @@ tcr_prep_imgt_segments <- function(organism = c("human", "mouse"),
     dplyr::transmute(
       allele = stringr::str_remove(
         stringr::str_split_fixed(meta, stringr::fixed("|"), 15L)[, 2L],
-        stringr::fixed("/")
-      ),
-      LEADER
-    )
+        stringr::fixed("/")), LEADER)
 
-  imgt_cdr_fr <- purrr::map_dfr(
-    list.files(path, "\\.xlsx$", recursive = TRUE, full.names = TRUE),
-    openxlsx::read.xlsx) |>
+  imgt_cdr_fr <- purrr::map_dfr(list.files(path, "\\.tsv$", recursive = TRUE, full.names = TRUE), vroom::vroom, col_types = vroom::cols(.default = vroom::col_character())) |>
     dplyr::mutate(dplyr::across(c(FR1, FR2, FR3, CDR1, CDR2),
                                 ~ stringr::str_remove_all(.x, stringr::fixed(".")))) |>
     dplyr::select(-c(Species, Allele, AccNum, Functionality, Domain.label)) |>
-    dplyr::rename(gene = Gene)
+    dplyr::rename(gene = Gene) |>
+    dplyr::mutate(gene = gsub("/", "", gene))
 
   ts <- ts |>
     dplyr::left_join(leader.seq, by = "allele") |>
@@ -157,7 +153,10 @@ tcr_prep_imgt_segments <- function(organism = c("human", "mouse"),
   }
   ts$codon.start <- NULL
 
+  ts <- dplyr::distinct(ts)
   names(ts) <- janitor::make_clean_names(names(ts))
 
   return(ts)
 }
+
+
