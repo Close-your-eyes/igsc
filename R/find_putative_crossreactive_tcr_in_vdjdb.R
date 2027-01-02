@@ -148,15 +148,34 @@ find_putative_crossreactive_tcr_in_vdjdb <- function(vdjdb_df,
 
 
 
-read_vdjdb_fixed <- function(path) {
+#' Read and standardize VDJdb data
+#'
+#' Reads VDJdb data, retains human T cell receptor entries, and standardizes
+#' selected antigen gene names and antigen species annotations.
+#' Optionally harmonizes HLA allele resolution.
+#'
+#' @param path A character string specifying the path to a VDJdb file.
+#' @param adjust_hla_resolution Logical. Whether to harmonize HLA allele
+#'   annotations to two-field resolution, appending \code{:01} to
+#'   single-field annotations and preserving \code{B2M}.
+#'   Defaults to \code{FALSE}.
+#'
+#' @returns A data frame containing human VDJdb entries with standardized
+#'   column names, antigen gene and species annotations, and optionally
+#'   harmonized HLA allele annotations. The \code{gene} column is renamed
+#'   to \code{chain}.
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' vdjdb <- read_vdjdb_fixed("vdjdb.txt")
+#' vdjdb <- read_vdjdb_fixed("vdjdb.txt", adjust_hla_resolution = TRUE)
+#' }
+read_vdjdb_fixed <- function(path,
+                             adjust_hla_resolution = F) {
 
-  if (is.character(path)) {
-    df <- vroom::vroom(path, .name_repair = make.names)
-  } else {
-    names(df) <- make.names(df)
-  }
 
-   df |>
+   df <- vroom::vroom(path, .name_repair = make.names) |>
     dplyr::filter(species == "HomoSapiens") |>
     dplyr::rename("chain" = gene) |>
     ## suggested fixes
@@ -171,4 +190,17 @@ read_vdjdb_fixed <- function(path) {
     dplyr::mutate(antigen.gene = ifelse(antigen.gene == "INSDRIP", "INS-DRiP", antigen.gene)) |>
     dplyr::mutate(antigen.species = ifelse(grepl("synthetic", antigen.species, ignore.case = T) , "synthetic", antigen.species)) |>
     dplyr::mutate(antigen.species = ifelse(grepl("HIV", antigen.species) , "HIV", antigen.species))
+
+   if (adjust_hla_resolution) {
+     df$mhc.a <- sapply(brathering::strsplit2(df$mhc.a, ":", 2), "[", 1)
+     df$mhc.b <- sapply(brathering::strsplit2(df$mhc.b, ":", 2), "[", 1)
+     df$mhc.a <- ifelse(!grepl(":", df$mhc.a), paste0(df$mhc.a, ":01"), df$mhc.a)
+     df$mhc.b <- ifelse(!grepl(":", df$mhc.b), paste0(df$mhc.b, ":01"), df$mhc.b)
+     df$mhc.b <- gsub("B2M:01", "B2M", df$mhc.b)
+   }
+
+   return(df)
 }
+
+
+
